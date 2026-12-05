@@ -1,0 +1,17 @@
+# Für die Kommandozeile (docker compose up -d --build). Für Portainer siehe portainer-stack.yml.
+services:
+  wardwire:
+    build: .
+    image: wardwire:latest
+    container_name: wardwire
+    restart: unless-stopped
+    ports:
+      - "8080:8080"                   # nur im LAN erreichbar machen, nicht ins Internet weiterleiten
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      - ./config:/config:ro           # optional: ohne diesen Ordner gelten die mitgelieferten Standard-Feeds
+      - wardwire-data:/data
+
+volumes:
+  wardwire-data:

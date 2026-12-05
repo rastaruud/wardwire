@@ -1,0 +1,127 @@
+"""Lookup in der von build.py erzeugten SQLite-Datenbank (Domain oder IP/CIDR)."""
+from __future__ import annotations
+
+import ipaddress
+import sqlite3
+import threading
+from pathlib import Path
+from urllib.parse import urlparse
+
+from .geo import Geo
+
+MAX_QUERY_LEN = 300
+
+
+def normalize(q: str) -> str:
+    q = q.strip().lower()
+    if "://" in q:
+        q = urlparse(q).hostname or q
+    elif "/" in q and not _is_net(q):
+        q = q.split("/", 1)[0]
+    return q.strip().rstrip(".")
+
+
+def _is_net(q: str) -> bool:
+    try:
+        ipaddress.ip_network(q, strict=False)
+        return True
+    except ValueError:
+        return False
+
+
+class Lookup:
+    def __init__(self, public_dir: Path, geo_dir: Path):
+        self.db_path = public_dir / "lookup.db"
+        self.geo_dir = geo_dir
+        self._lock = threading.Lock()
+        self._mtime = 0.0
+        self._nets: list = []
+        self._allow_nets: list = []
+        self._geo: Geo | None = None
+
+    def _reload_if_needed(self) -> bool:
+        if not self.db_path.exists():
+            return False
+        m = self.db_path.stat().st_mtime
+        if m == self._mtime:
+            return True
+        with self._lock:
+            if m == self._mtime:
+                return True
+            con = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
+            rows = con.execute("SELECT network, score, feeds, status, note, cc, asn, org FROM ips").fetchall()
+            self._nets = [(ipaddress.ip_network(r[0], strict=False), r) for r in rows]
+            self._allow_nets = [(ipaddress.ip_network(n, strict=False), s)
+                                for n, s in con.execute("SELECT network, source FROM allow_nets")]
+            con.close()
+            if self._geo:
+                self._geo.close()
+            self._geo = Geo(self.geo_dir)
+            self._mtime = m
+        return True
+
+    def query(self, raw: str) -> dict:
+        if len(raw) > MAX_QUERY_LEN:
+            return {"error": "Eingabe zu lang"}
+        q = normalize(raw)
+        if not q:
+            return {"error": "Bitte eine IP oder Domain eingeben"}
+        if not self._reload_if_needed():
+            return {"error": "Noch kein Build vorhanden"}
+        return self._ip(q) if _is_net(q) else self._domain(q)
+
+    # -- Domain
+    def _domain(self, d: str) -> dict:
+        parts = d.split(".")
+        cands = [".".join(parts[i:]) for i in range(len(parts) - 1)] or [d]
+        con = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
+        try:
+            ph = ",".join("?" * len(cands))
+            rows = con.execute(
+                f"SELECT value, category, score, feeds, status, note FROM domains WHERE value IN ({ph})", cands
+            ).fetchall()
+            allow = con.execute(f"SELECT value, source FROM allow_domains WHERE value IN ({ph})", cands).fetchall()
+        finally:
+            con.close()
+        matches = [{"value": v, "exact": v == d, "category": c, "score": s, "feeds": f.split(","),
+                    "status": st, "note": n} for v, c, s, f, st, n in rows]
+        statuses = {m["status"] for m in matches if m["exact"]}
+        if "blocked" in statuses:
+            verdict = "blocked"
+        elif "allowlisted" in statuses or allow:
+            verdict = "allowlisted"
+        elif "below_min" in statuses:
+            verdict = "below_min"
+        elif any(m["status"] == "blocked" for m in matches):
+            verdict = "parent_listed"
+        else:
+            verdict = "not_listed"
+        return {"query": d, "type": "domain", "verdict": verdict, "matches": matches,
+                "allow": [{"value": v, "source": s} for v, s in allow]}
+
+    # -- IP
+    def _ip(self, q: str) -> dict:
+        net = ipaddress.ip_network(q, strict=False)
+        hits = []
+        for n, r in self._nets:
+            if n.version == net.version and n.overlaps(net):
+                hits.append({"network": r[0], "score": r[1], "feeds": r[2].split(","), "status": r[3],
+                             "note": r[4], "cc": r[5], "asn": r[6], "org": r[7]})
+        allow = [{"network": str(a), "source": s} for a, s in self._allow_nets
+                 if a.version == net.version and a.overlaps(net)]
+        statuses = {h["status"] for h in hits}
+        if "blocked" in statuses:
+            verdict = "blocked"
+        elif "allowlisted" in statuses or allow:
+            verdict = "allowlisted"
+        elif "below_min" in statuses:
+            verdict = "below_min"
+        elif not net.is_global:
+            verdict = "not_public"
+        else:
+            verdict = "not_listed"
+        geo = {"cc": None, "asn": None, "org": None}
+        if net.num_addresses == 1 or net.prefixlen < net.max_prefixlen:
+            geo = (self._geo.lookup(str(net.network_address)) if self._geo and self._geo.available else geo)
+        return {"query": q, "type": "ip", "verdict": verdict, "matches": hits[:50],
+                "truncated": len(hits) > 50, "allow": allow, "geo": geo}

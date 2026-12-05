@@ -1,0 +1,10 @@
+# Was hier steht, wird nie gesperrt – egal wie viele Feeds es nennen.
+# Domains: gelten auch für Subdomains (example.com schützt auch a.example.com).
+# IPs/CIDR: jede Sperre, die sich mit diesen Bereichen überschneidet, entfällt.
+# Private Adressen (10.x, 192.168.x, 100.64/10 …) werden ohnehin nie in IP-Listen aufgenommen.
+
+# Beispiele (auskommentiert):
+# example.com
+# 1.1.1.1
+# 9.9.9.9
+# 8.8.8.8

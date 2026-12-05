@@ -17,7 +17,7 @@ jobs:
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
@@ -28,7 +28,7 @@ jobs:
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: JavaScript syntax
         run: |
           for f in web/app.js web/auth.js web/theme.js; do node --check "$f"; done
@@ -44,7 +44,7 @@ jobs:
   config:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: pip install pyyaml
       - name: YAML files parse
         run: |
@@ -60,7 +60,7 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Build the Docker image (no push)
         run: docker build -t wardwire:ci .
       - name: Image imports cleanly

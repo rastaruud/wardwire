@@ -36,10 +36,12 @@ class FeedResult:
     state: str = "ok"          # ok | cached | rejected | error | disabled
     detail: str = ""
     unique: int = 0            # entries that no other feed of the same kind contains
+    pending: tuple | None = None   # (data, etag, last_modified) of a fresh download, committed to the cache after the checks
+    allow_hits: int = 0
 
     @property
     def problem(self) -> bool:
-        return self.state in ("cached", "rejected", "error")
+        return self.state in ("cached", "rejected", "error", "quarantined")
 
 
 def atomic_write(path: Path, text: str) -> None:
@@ -83,8 +85,9 @@ def collect_feed(cfg: Config, feed: Feed, state: dict) -> FeedResult:
         return from_cache("rejected", "Response contained no valid entries, using cache")
     if prev and prev >= cfg.guard_min_entries and len(entries) < prev * (1 - cfg.shrink_guard):
         return from_cache("rejected", f"only {len(entries)} instead of {prev} entries, using cache")
-    fetch.write_cache(cfg, feed, dl.data, dl.etag, dl.last_modified)
-    return FeedResult(feed, entries)
+    res = FeedResult(feed, entries)
+    res.pending = (dl.data, dl.etag, dl.last_modified)    # written to the cache once the quarantine checks passed
+    return res
 
 
 # --------------------------------------------------------------------------- Scoring
@@ -172,7 +175,7 @@ def _read_entries(path: Path) -> set | None:
     return {ln for ln in path.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")}
 
 
-def publish(cfg: Config, filename: str, lines: list[str], when: dt.datetime, desc: str) -> dict:
+def publish(cfg: Config, filename: str, lines: list[str], when: dt.datetime, desc: str, dry: bool = False) -> dict:
     """Write a list file atomically. Keeps the old file if the new one shrinks too much."""
     path = cfg.public_dir / filename
     prev = _read_entries(path)
@@ -186,7 +189,8 @@ def publish(cfg: Config, filename: str, lines: list[str], when: dt.datetime, des
         info["entries"] = len(new)
     else:
         header = f"# wardwire | {desc} | {len(new)} entries | generated {iso(when)} UTC\n"
-        atomic_write(path, header + "\n".join(sorted(lines)) + ("\n" if lines else ""))
+        if not dry:
+            atomic_write(path, header + "\n".join(sorted(lines)) + ("\n" if lines else ""))
         info["entries"] = len(new)
         info["changed"] = True
         if prev is not None:
@@ -194,6 +198,7 @@ def publish(cfg: Config, filename: str, lines: list[str], when: dt.datetime, des
             info.update(added=len(add), removed=len(rem), added_sample=add[:50], removed_sample=rem[:50])
         else:
             info["added"] = len(new)
+            info["added_sample"] = sorted(new)[:50]
     st = path.stat() if path.exists() else None
     info["bytes"] = st.st_size if st else 0
     info["mtime"] = iso(dt.datetime.fromtimestamp(st.st_mtime, dt.timezone.utc)) if st else None
@@ -209,6 +214,89 @@ def collapse(nets: list) -> list:
 def ip_lines(nets: list) -> list[str]:
     from .parse import canon_net
     return [canon_net(n) for n in nets]
+
+
+# --------------------------------------------------------------------------- Quarantine
+
+GROWTH_GUARD = 1.0          # a feed that more than doubles in one step is held back until approved
+
+
+def _approvals_path(cfg: Config) -> Path:
+    return cfg.state_dir / "approvals.json"
+
+
+def read_approvals(cfg: Config) -> set:
+    try:
+        return set(json.loads(_approvals_path(cfg).read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return set()
+
+
+def approve_feed(cfg: Config, name: str) -> None:
+    cfg.ensure_dirs()
+    atomic_write(_approvals_path(cfg), json.dumps(sorted(read_approvals(cfg) | {name})))
+
+
+def quarantine_reason(cfg: Config, r: FeedResult, state: dict, allow_domains: dict) -> str | None:
+    """Why a freshly downloaded feed should be held back (None = fine). Also records r.allow_hits."""
+    if r.pending is None or r.feed.is_allow:
+        return None
+    fs = state.get("feeds", {}).get(r.feed.name) or {}
+    if r.feed.kind == "domain" and allow_domains:
+        r.allow_hits = sum(1 for d in r.entries if domain_allowed(d, allow_domains))
+    if fetch.read_cache(cfg, r.feed) is None:
+        return None                                   # the very first import has nothing to compare with
+    prev = fs.get("last_count")
+    if prev and prev >= cfg.guard_min_entries and len(r.entries) > prev * (1 + GROWTH_GUARD):
+        return f"grew from {prev:,} to {len(r.entries):,} entries in one step"
+    before = fs.get("allow_hits", 0)
+    if r.allow_hits >= 200 and r.allow_hits > 3 * before + 100:
+        return f"{r.allow_hits:,} entries are on your allowlist (before: {before:,})"
+    return None
+
+
+# --------------------------------------------------------------------------- History (last 7 days panel)
+
+HISTORY_KEEP = 600
+
+
+def record_history(cfg: Config, files: list[dict], when: dt.datetime) -> None:
+    p = cfg.state_dir / "history.jsonl"
+    row = {"t": iso(when), "files": {f["file"]: {"entries": f.get("entries", 0), "added": f.get("added", 0),
+                                                  "removed": f.get("removed", 0), "sample": f.get("added_sample", [])[:30]}
+                                      for f in files}}
+    lines = p.read_text(encoding="utf-8").splitlines() if p.exists() else []
+    lines.append(json.dumps(row, separators=(",", ":")))
+    atomic_write(p, "\n".join(lines[-HISTORY_KEEP:]) + "\n")
+
+
+def read_history(cfg: Config, days: int = 7) -> dict:
+    p = cfg.state_dir / "history.jsonl"
+    cutoff = (utcnow() - dt.timedelta(days=days)).isoformat(timespec="seconds")
+    rows = []
+    if p.exists():
+        for ln in p.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(ln)
+            except ValueError:
+                continue
+            if r["t"] >= cutoff:
+                rows.append(r)
+    per_day: dict = {}
+    newest: list = []
+    series: dict = {}
+    for r in rows:
+        day = r["t"][:10]
+        d = per_day.setdefault(day, {"added": 0, "removed": 0})
+        for name, f in r["files"].items():
+            d["added"] += f["added"]
+            d["removed"] += f["removed"]
+            series.setdefault(name, []).append([r["t"], f["entries"]])
+            for s in f["sample"]:
+                newest.append({"t": r["t"], "file": name, "entry": s})
+    newest.sort(key=lambda x: x["t"], reverse=True)
+    return {"days": [{"day": k, **v} for k, v in sorted(per_day.items())], "series": series,
+            "newest": newest[:150], "builds": len(rows)}
 
 
 # --------------------------------------------------------------------------- Rating / first-seen
@@ -228,7 +316,7 @@ def compute_unique(results: list[FeedResult]) -> None:
 SEEN_KEEP_DAYS = 90
 
 
-def update_seen(cfg: Config, current: list[str], now: dt.datetime) -> dict:
+def update_seen(cfg: Config, current: list[str], now: dt.datetime, write: bool = True) -> dict:
     """first/last time each blocked IP entry was in the feeds (kept 90 days after it vanished)."""
     p = cfg.state_dir / "ip_seen.json"
     seen: dict = {}
@@ -246,7 +334,8 @@ def update_seen(cfg: Config, current: list[str], now: dt.datetime) -> dict:
             seen[e] = [stamp, stamp]
     cutoff = (now - dt.timedelta(days=SEEN_KEEP_DAYS)).strftime("%Y-%m-%d")
     seen = {k: v for k, v in seen.items() if v[1] >= cutoff}
-    atomic_write(p, json.dumps(seen, separators=(",", ":")))
+    if write:
+        atomic_write(p, json.dumps(seen, separators=(",", ":")))
     return seen
 
 
@@ -290,10 +379,12 @@ def write_lookup_db(cfg: Config, domains: dict[str, list[Scored]], ips: list[Sco
 
 # --------------------------------------------------------------------------- Main flow
 
-def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
+def run_build(cfg: Config, refresh_geo: bool = True, preview: bool = False) -> dict:
+    """preview=True: compute everything but write nothing (cache, lists, state stay untouched)."""
     started = utcnow()
     t0 = time.monotonic()
     cfg.ensure_dirs()
+    refresh_geo = refresh_geo and not preview
     cfg = settingsmod.effective(cfg)          # dashboard overlay (extra feeds, allow/block, weights)
     state = load_state(cfg)
 
@@ -309,7 +400,6 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
     if cfg.extra_block:                       # manual blocks behave like a feed with a high weight
         results.append(FeedResult(Feed("manual-block", "-", "domain", settingsmod.CUSTOM_CATEGORY, weight=50),
                                   entries=set(cfg.extra_block)))
-    problems = [f"Feed {r.feed.name}: {r.detail}" for r in results if r.problem]
 
     # allowlist from file + allow feeds
     allow_domains: dict[str, str] = {d: "allowlist.txt" for d in cfg.allow_domains}
@@ -321,20 +411,41 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
             for e in r.entries:
                 allow_nets.append((ipaddress.ip_network(e, strict=False), r.feed.name))
 
+    # quarantine: hold back a changed feed that suddenly grew a lot or swallowed many allowlisted domains
+    approvals = read_approvals(cfg)
+    quarantine = state.setdefault("quarantine", {})
+    for r in results:
+        if r.pending is None:
+            continue
+        reason = None if r.feed.name in approvals else quarantine_reason(cfg, r, state, allow_domains)
+        if reason:
+            old = fetch.read_cache(cfg, r.feed) or ""
+            q = quarantine.setdefault(r.feed.name, {"since": iso(started)})
+            q.update(reason=reason, count=len(r.entries))
+            r.entries, r.state = parse_feed(old, r.feed.is_ip), "quarantined"
+            r.detail = f"held back ({reason}); approve it in the Feeds tab to use the new version"
+            r.pending = None
+        else:
+            quarantine.pop(r.feed.name, None)
+            if not preview:
+                data, etag, lm = r.pending
+                fetch.write_cache(cfg, r.feed, data, etag, lm)
+    problems = [f"Feed {r.feed.name}: {r.detail}" for r in results if r.problem]
+
     compute_unique(results)
     domains = score_domains(cfg, results, allow_domains)
     ips, nonglobal = score_ips(cfg, results, [n for n, _ in allow_nets])
-    seen = update_seen(cfg, [s.value for s in ips], started)
+    seen = update_seen(cfg, [s.value for s in ips], started, write=not preview)
 
     files: list[dict] = []
     for cat, rows in sorted(domains.items()):
         blocked = [s.value for s in rows if s.status == "blocked"]
-        files.append(publish(cfg, f"domains-{cat}.txt", blocked, started, f"Domains {cat}"))
+        files.append(publish(cfg, f"domains-{cat}.txt", blocked, started, f"Domains {cat}", dry=preview))
         files[-1].update(kind="domain", category=cat)
 
     blocked_ips = [s for s in ips if s.status == "blocked"]
     nets = [ipaddress.ip_network(s.value, strict=False) for s in blocked_ips]
-    files.append(publish(cfg, "ips.txt", ip_lines(collapse(nets)), started, "IPs (v4+v6, collapsed)"))
+    files.append(publish(cfg, "ips.txt", ip_lines(collapse(nets)), started, "IPs (v4+v6, collapsed)", dry=preview))
     files[-1].update(kind="ip", category=IP_CATEGORY)
 
     # highest score first; among equals the most recently first-seen (fresh threats) come first
@@ -344,19 +455,24 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
     v4 = sorted((s for s in blocked_ips if ":" not in s.value), key=rank)
     capped = [ipaddress.ip_network(s.value, strict=False) for s in v4[: cfg.unifi_max_entries]]
     files.append(publish(cfg, "ips-unifi.txt", ip_lines(collapse(capped)), started,
-                         f"IPv4 for UniFi (max. {cfg.unifi_max_entries}, highest scores first)"))
+                         f"IPv4 for UniFi (max. {cfg.unifi_max_entries}, highest scores first)", dry=preview))
     files[-1].update(kind="ip", category=IP_CATEGORY)
 
     v6 = [ipaddress.ip_network(s.value, strict=False) for s in blocked_ips if ":" in s.value]
     files.append(publish(cfg, "ips-unifi6.txt", ip_lines(collapse(v6[: cfg.unifi_max_entries])), started,
-                         f"IPv6 for UniFi (max. {cfg.unifi_max_entries})"))
+                         f"IPv6 for UniFi (max. {cfg.unifi_max_entries})", dry=preview))
     files[-1].update(kind="ip", category=IP_CATEGORY)
-
-    write_lookup_db(cfg, domains, ips, geo, allow_domains, allow_nets, seen)
 
     for f in files:
         if f["held"]:
             problems.append(f"{f['file']}: list would shrink sharply ({f['computed']} instead of {f['entries']}), keeping the old version")
+
+    if preview:
+        geo.close()
+        return {"preview": True, "files": files, "problems": problems,
+                "quarantined": {k: v for k, v in quarantine.items()}}
+
+    write_lookup_db(cfg, domains, ips, geo, allow_domains, allow_nets, seen)
 
     # update trend per feed
     for r in results:
@@ -365,6 +481,8 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
         fs = state["feeds"].setdefault(r.feed.name, {"counts": []})
         if r.state == "ok" and r.entries:
             fs["last_count"] = len(r.entries)
+            if r.allow_hits or r.feed.kind == "domain":
+                fs["allow_hits"] = r.allow_hits or fs.get("allow_hits", 0)
         fs["counts"] = (fs.get("counts", []) + [len(r.entries)])[-TREND_LEN:]
 
     duration = time.monotonic() - t0
@@ -374,6 +492,9 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
     state["builds"] = state.get("builds", 0) + 1
     state["last_build"] = iso(started)
     atomic_write(cfg.state_dir / "state.json", json.dumps(state))
+    if approvals:                                           # approvals are single-use
+        atomic_write(_approvals_path(cfg), json.dumps(sorted(read_approvals(cfg) - approvals)))
+    record_history(cfg, files, started)
     geo.close()
     notify.notify_if_changed(cfg, problems)
     log.info("Build finished in %.1fs, %d problems", duration, len(problems))

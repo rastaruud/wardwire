@@ -82,6 +82,19 @@
         <div id="tlds" class="bars"></div>
       </section>
     </div>
+    <div class="grid two even">
+      <section class="card" data-widget="history" data-label="Last 7 days (new entries)">
+        <h2>Last 7 days</h2>
+        <p class="muted small" id="hist-sub">What the builds added and removed</p>
+        <div id="hist"></div>
+      </section>
+      <section class="card" data-widget="dest" data-label="Where your clients connect">
+        <h2>Where your clients connect</h2>
+        <p class="muted small" id="dest-sub">Countries of the most requested allowed domains (from Pi-hole)</p>
+        <div id="destmap" class="map"></div>
+        <div id="destbars" class="bars"></div>
+      </section>
+    </div>
   </div>
 
   <!-- ============================== Pi-hole -->
@@ -116,6 +129,11 @@
       <section class="card"><h2>Sync between the nodes</h2><p class="muted small">Adlists and gravity size compared</p><div id="ph-drift"></div></section>
       <section class="card"><h2>Security hits (last 24 h)</h2><p class="muted small">Queries to domains from the security list, per client</p><div id="ph-sec"></div></section>
     </div>
+    <section class="card" data-widget="phgroups" data-label="Groups and clients">
+      <div class="row between wrap"><div><h2>Groups and clients</h2><p class="muted small">Which devices and adlists belong to which Pi-hole group, e.g. only the IoT group uses the security list. Changes are written to the chosen node. nebula-sync may overwrite them from the primary, so prefer changing the primary or "both".</p></div>
+        <button class="btn ghost" id="grp-refresh" type="button">Load</button></div>
+      <div id="grp" class="scroll"></div>
+    </section>
     <div class="grid two even" data-widget="phtop" data-label="Top blocked domains / clients">
       <section class="card"><h2>Top blocked domains</h2><p class="muted small">Per node, from Pi-hole</p><div id="ph-topd"></div></section>
       <section class="card"><h2>Top blocked clients</h2><p class="muted small">Per node, from Pi-hole</p><div id="ph-topc"></div></section>
@@ -124,6 +142,7 @@
 
   <!-- ============================== Feeds -->
   <div class="panel" data-panel="feeds" hidden>
+    <section class="card quar" id="quar-banner" hidden></section>
     <section class="card">
       <div class="row between wrap">
         <div><h2>Feeds</h2><p class="muted small">Source, weight, size, unique contribution and trend. Unique = entries that no other feed has: a low value means the feed is mostly redundant.</p></div>
@@ -144,6 +163,16 @@
         <div id="ff-result" class="ffresult" aria-live="polite"></div>
       </form>
       <div class="scroll"><table id="feeds"></table></div>
+    </section>
+    <section class="card">
+      <h2>Export</h2>
+      <p class="muted small">Download the current blocklist content as CSV or JSON, e.g. for a review or another tool.</p>
+      <div class="inline wrap">
+        <label class="field">Content<select id="ex-kind"><option value="domains">Domains</option><option value="ips">IPs</option></select></label>
+        <label class="field">Category<select id="ex-cat"><option value="">All</option></select></label>
+        <label class="field">Format<select id="ex-fmt"><option value="csv">CSV</option><option value="json">JSON</option></select></label>
+        <a class="btn" id="ex-go" href="/api/export?kind=domains&format=csv" download>Download</a>
+      </div>
     </section>
     <div class="grid three">
       <section class="card">
@@ -186,11 +215,26 @@
 
   <!-- ============================== Settings -->
   <div class="panel" data-panel="settings" hidden>
+    <section class="card" id="replica-banner" hidden></section>
+    <nav class="subtabs" id="subtabs" aria-label="Settings sections">
+      <button type="button" data-sub="general" aria-current="page">General</button>
+      <button type="button" data-sub="connections">Connections</button>
+      <button type="button" data-sub="security">Users and security</button>
+      <button type="button" data-sub="info">Info and backup</button>
+    </nav>
+    <div class="subpanel" data-subpanel="general">
     <section class="card">
       <div class="row between wrap">
         <div><h2>Build</h2><p class="muted small" id="build-state">Lists are rebuilt on a schedule. Changes made here apply to the next build.</p></div>
         <button class="btn" id="rebuild" type="button">Rebuild now</button>
       </div>
+    </section>
+    <section class="card" data-admin>
+      <div class="row between wrap">
+        <div><h2>Preview changes</h2><p class="muted small">Runs a build without publishing anything and shows what would be added or removed with the current settings and feeds. Nothing goes live and no cache is changed.</p></div>
+        <button class="btn" id="prev-go" type="button">Preview build</button>
+      </div>
+      <div id="prev-out" aria-live="polite"></div>
     </section>
     <div class="grid two even">
       <section class="card">
@@ -212,21 +256,36 @@
         <p class="muted small">An entry is only blocked when the weights of the feeds listing it add up to at least this value.</p>
         <div id="minscores"></div>
       </section>
-      <section class="card">
-        <h2>Backup</h2>
-        <p class="muted small">Everything you changed in this dashboard (feeds, allow/block, scores, weights) as one file.</p>
-        <div class="inline">
-          <a class="btn ghost" href="/api/settings/export" download="wardwire-settings.json">Export</a>
-          <label class="btn ghost filebtn">Import<input id="import-file" type="file" accept="application/json,.json" hidden></label>
-          <span class="small muted" id="backup-msg"></span>
-        </div>
-      </section>
     </div>
-    <section class="card"><div class="row between wrap"><div><h2>Account</h2><p class="muted small">Password, authenticator app and passkeys.</p></div><a class="btn ghost" href="/account">Open account</a></div></section>
+    </div>
+    <div class="subpanel" data-subpanel="connections" hidden>
     <section class="card" id="conn-card">
       <h2>Connections</h2>
       <p class="muted small">Pi-hole, mail, UniFi and tokens. Values saved here override the Portainer variables and apply immediately. Passwords are never shown again; leave a password field empty to keep it.</p>
+      <div id="conn-tiles" class="tiles"></div>
+      <div id="conn-backdrop" hidden></div>
       <div id="conn-form" class="connform"></div>
+    </section>
+    <section class="card" id="sync-card" data-admin>
+      <div class="row between wrap">
+        <div><h2>Second instance (replica)</h2><p class="muted small" id="sync-sub">A second wardwire can copy this instance's settings automatically. Enter <code>SYNC_TOKEN</code> in Connections here, and on the replica <code>SYNC_FROM</code> (URL of this instance) and <code>SYNC_FROM_TOKEN</code>.</p></div>
+        <button class="btn ghost" id="sync-now" type="button" hidden>Sync now</button>
+      </div>
+      <div id="sync-out" class="small"></div>
+    </section>
+    </div>
+    <div class="subpanel" data-subpanel="security" hidden>
+    <section class="card"><div class="row between wrap"><div><h2>Account</h2><p class="muted small">Password, authenticator app and passkeys.</p></div><a class="btn ghost" href="/account">Open account</a></div></section>
+    <section class="card" id="users-card" data-admin>
+      <h2>Users</h2>
+      <p class="muted small">Admins can change everything. Viewers see the dashboard and use lookup and the DNS test, but cannot change anything.</p>
+      <div id="users-list" class="scroll"></div>
+      <form id="user-form" class="inline wrap" autocomplete="off">
+        <label class="field">Username<input id="nu-name" type="text" maxlength="40" autocomplete="off"></label>
+        <label class="field">Password<input id="nu-pass" type="password" minlength="12" autocomplete="new-password"></label>
+        <label class="field">Role<select id="nu-role"><option value="viewer">Viewer (read-only)</option><option value="admin">Admin</option></select></label>
+        <button class="btn" type="submit">Add user</button><span class="small muted" id="user-msg"></span>
+      </form>
     </section>
     <div class="grid two even">
       <section class="card">
@@ -240,10 +299,24 @@
         <div id="audit" class="scroll audit"></div>
       </section>
     </div>
+    </div>
+    <div class="subpanel" data-subpanel="info" hidden>
+    <div class="grid two even">
+      <section class="card">
+        <h2>Backup</h2>
+        <p class="muted small">Everything you changed in this dashboard (feeds, allow/block, scores, weights) as one file.</p>
+        <div class="inline">
+          <a class="btn ghost" href="/api/settings/export" download="wardwire-settings.json">Export</a>
+          <label class="btn ghost filebtn">Import<input id="import-file" type="file" accept="application/json,.json" hidden></label>
+          <span class="small muted" id="backup-msg"></span>
+        </div>
+      </section>
+    </div>
     <section class="card">
       <h2>Changelog</h2>
       <pre id="changelog" class="changelog"></pre>
     </section>
+    </div>
   </div>
 </main>
 
@@ -258,5 +331,6 @@
 <script src="/static/app.js"></script>
 <script src="/static/panels.js"></script>
 <script src="/static/panels2.js"></script>
+<script src="/static/panels3.js"></script>
 </body>
 </html>

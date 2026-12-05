@@ -23,7 +23,7 @@ import hmac
 import os
 import time
 
-from . import audit as auditmod, connections, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, settings as settingsmod
+from . import audit as auditmod, build as buildmod, connections, sync as syncmod, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, settings as settingsmod
 from .auth import SESSION_TTL, Auth, AuthError
 from .config import Config
 from .lookup import Lookup
@@ -49,16 +49,37 @@ class App:
         self.auth = Auth(cfg.state_dir / "auth.db", require_mfa=cfg.require_mfa)
         self.audit = auditmod.Audit(cfg.state_dir / "audit.jsonl")
         self._monitor = None
+        self.preview = {"running": False, "result": None, "error": None, "started": None}
+        self._preview_lock = threading.Lock()
         self.reload_connections()
         self.changelog_file = Path(os.environ.get("WARDWIRE_CHANGELOG", Path(__file__).resolve().parents[2] / "CHANGELOG.md"))
         self._fetch_lock = threading.Lock()
         self._fetch_file = cfg.state_dir / "fetches.json"
+
+    def start_preview(self) -> bool:
+        with self._preview_lock:
+            if self.preview["running"]:
+                return False
+            self.preview = {"running": True, "result": None, "error": None, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+
+        def work():
+            try:
+                res = buildmod.run_build(self.cfg, refresh_geo=False, preview=True)
+                self.preview.update(result=res)
+            except Exception as e:
+                log.exception("preview failed")
+                self.preview.update(error=str(e)[:200])
+            finally:
+                self.preview["running"] = False
+        threading.Thread(target=work, daemon=True, name="preview").start()
+        return True
 
     def reload_connections(self) -> None:
         """(Re)read Pi-hole / token settings after the dashboard changed them."""
         connections.apply(self.cfg)
         nodes, vip = piholemod.nodes_from_env()
         self.pihole = piholemod.Cluster(nodes, vip, self.cfg.public_dir)
+        self.pihole.geo_dir = self.cfg.geo_dir
         self.list_token = os.environ.get("LIST_TOKEN", "").strip()
         self.metrics_token = os.environ.get("METRICS_TOKEN", "").strip()
         if os.environ.get("PIHOLE_MONITOR", "true").lower() not in ("0", "false", "no") and self._monitor is None:
@@ -262,6 +283,13 @@ def make_handler(app: App):
                 return self._send(204, b"", "image/x-icon")
             if path == "/metrics":
                 return self._metrics(url)
+            if path == "/api/sync/settings":
+                tok = os.environ.get("SYNC_TOKEN", "").strip()
+                if not tok:
+                    return self._send(404, b"not found", "text/plain")
+                if not self._token_ok(tok, url):
+                    return self._send(401, b"token required", "text/plain")
+                return self._json(200, settingsmod.export_json(cfg))
             if path.startswith("/lists/"):
                 if app.list_token and not self._token_ok(app.list_token, url):
                     return self._send(401, b"token required", "text/plain")
@@ -306,6 +334,31 @@ def make_handler(app: App):
         def _api_get(self, path: str, url) -> bool:
             s = self._session()
             q = parse_qs(url.query)
+            admin_only = ("/api/audit", "/api/connections", "/api/users", "/api/settings/export")
+            if path in admin_only and s.get("role") != "admin":
+                self._json(403, {"error": "Admin role required"})
+                return True
+            if path == "/api/users":
+                self._json(200, {"users": auth.users(), "me": s["user_id"]})
+                return True
+            if path == "/api/pihole/groups":
+                self._json(200, app.pihole.groups() if app.pihole.enabled else {})
+                return True
+            if path == "/api/pihole/destinations":
+                self._json(200, app.pihole.destinations(force=bool(q.get("refresh"))) if app.pihole.enabled else {"countries": [], "domains": 0, "resolved": 0, "geo": False})
+                return True
+            if path == "/api/history":
+                self._json(200, buildmod.read_history(cfg, 7))
+                return True
+            if path == "/api/preview":
+                self._json(200, app.preview)
+                return True
+            if path == "/api/sync/status":
+                self._json(200, syncmod.status(cfg))
+                return True
+            if path == "/api/export":
+                self._export(q)
+                return True
             if path == "/api/pihole":
                 snap = app.pihole.snapshot(force=bool(q.get("refresh")))
                 self._json(200, snap)
@@ -334,7 +387,7 @@ def make_handler(app: App):
             elif path == "/api/config":
                 self._json(200, {"pihole": app.pihole.enabled, "lists_token": bool(app.list_token),
                                  "metrics": bool(app.metrics_token), "mail": bool(cfg.smtp_host and cfg.mail_to),
-                                 "unifi": bool(os.environ.get("UNIFI_URL")), "user": s["username"]})
+                                 "unifi": bool(os.environ.get("UNIFI_URL")), "user": s["username"], "role": s.get("role", "admin")})
             else:
                 return False
             return True
@@ -433,6 +486,29 @@ def make_handler(app: App):
                 s = self._need("full")
                 b = self._body()
                 user = s["username"]
+                if s.get("role") != "admin" and path != "/api/dnstest":
+                    return self._json(403, {"error": "Admin role required"})
+                if path == "/api/users":
+                    return self._users_op(s, b, ip)
+                if path in ("/api/settings", "/api/settings/import") and syncmod.is_replica():
+                    return self._json(409, {"error": "These settings are managed by the primary instance (SYNC_FROM)."})
+                if path == "/api/pihole/groups":
+                    res = app.pihole.set_groups(str(b.get("kind", "")), str(b.get("node", "all")), str(b.get("key", "")), [str(x) for x in b.get("groups", [])])
+                    app.audit.log("pihole-groups", user, ip, f"{b.get('kind')} {b.get('key')} -> {b.get('groups')} on {b.get('node')}", ok=all(v == "ok" for v in res.values()))
+                    return self._json(200, {"ok": True, "result": res})
+                if path == "/api/preview":
+                    started = app.start_preview()
+                    return self._json(200, {"ok": started, **app.preview})
+                if path == "/api/quarantine/approve":
+                    name = str(b.get("name", ""))
+                    if not settingsmod.NAME_RE.match(name):
+                        raise settingsmod.SettingsError("Invalid feed name")
+                    buildmod.approve_feed(cfg, name)
+                    app.audit.log("quarantine-approve", user, ip, name)
+                    control.request_rebuild()
+                    return self._json(200, {"ok": True})
+                if path == "/api/sync/pull":
+                    return self._json(200, syncmod.pull(cfg))
                 if path == "/api/settings":
                     op = str(b.get("op", ""))
                     res = settingsmod.update(cfg, op, b)
@@ -485,6 +561,75 @@ def make_handler(app: App):
             except Exception:
                 log.exception("api endpoint failed: %s", path)
                 return self._json(500, {"error": "Internal error"})
+
+        def _export(self, q: dict) -> None:
+            """CSV/JSON export of the blocked entries from the last build (domains or IPs)."""
+            import csv
+            import io
+            import sqlite3
+            kind = (q.get("kind") or ["domains"])[0]
+            fmt = (q.get("format") or ["csv"])[0]
+            cat = (q.get("category") or [""])[0]
+            db = cfg.public_dir / "lookup.db"
+            if kind not in ("domains", "ips") or fmt not in ("csv", "json") or not db.exists() or (cat and not re.match(r"^[a-z0-9_-]{1,24}$", cat)):
+                return self._json(400, {"error": "kind=domains|ips, format=csv|json, optional category"})
+            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                if kind == "domains":
+                    cols = ["domain", "category", "score", "feeds"]
+                    sql, args = "SELECT value, category, score, feeds FROM domains WHERE status='blocked'" + (" AND category=?" if cat else ""), ([cat] if cat else [])
+                else:
+                    cols = ["network", "score", "feeds", "country", "asn", "org", "first_seen", "last_seen"]
+                    try:
+                        sql = "SELECT network, score, feeds, cc, asn, org, first_seen, last_seen FROM ips WHERE status='blocked'"
+                        con.execute(sql + " LIMIT 1")
+                    except sqlite3.OperationalError:
+                        sql = "SELECT network, score, feeds, cc, asn, org, NULL, NULL FROM ips WHERE status='blocked'"
+                    args = []
+                name = f"wardwire-{kind}{'-' + cat if cat else ''}.{fmt}"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8" if fmt == "csv" else "application/x-ndjson")
+                self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if fmt == "csv":
+                    buf = io.StringIO()
+                    w = csv.writer(buf)
+                    w.writerow(cols)
+                    self.wfile.write(buf.getvalue().encode())
+                n = 0
+                for row in con.execute(sql, args):
+                    if fmt == "csv":
+                        buf = io.StringIO()
+                        csv.writer(buf).writerow(row)
+                        self.wfile.write(buf.getvalue().encode())
+                    else:
+                        self.wfile.write((json.dumps(dict(zip(cols, row)), separators=(",", ":")) + "\n").encode())
+                    n += 1
+            finally:
+                con.close()
+
+        def _users_op(self, s: dict, b: dict, ip: str) -> None:
+            op, uid = str(b.get("op", "")), int(b.get("id") or 0)
+            if op == "create":
+                auth.create_user(str(b.get("username", "")), str(b.get("password", "")), str(b.get("role", "viewer")))
+                app.audit.log("user-create", s["username"], ip, f"{b.get('username')} ({b.get('role', 'viewer')})")
+            elif op == "role":
+                if uid == s["user_id"]:
+                    raise AuthError("You cannot change your own role.", 409)
+                auth.set_role(uid, str(b.get("role", "")))
+                app.audit.log("user-role", s["username"], ip, f"id {uid} -> {b.get('role')}")
+            elif op == "delete":
+                if uid == s["user_id"]:
+                    raise AuthError("You cannot delete yourself.", 409)
+                auth.delete_user(uid)
+                app.audit.log("user-delete", s["username"], ip, f"id {uid}")
+            elif op == "reset":
+                auth.admin_reset(uid, str(b.get("password", "")) or None, bool(b.get("reset_mfa")))
+                app.audit.log("user-reset", s["username"], ip, f"id {uid} password={bool(b.get('password'))} mfa={bool(b.get('reset_mfa'))}")
+            else:
+                raise AuthError("Unknown operation", 400)
+            self._json(200, {"ok": True, "users": auth.users(), "me": s["user_id"]})
 
         def _conn_test(self, what: str) -> dict:
             try:

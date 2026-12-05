@@ -12,9 +12,9 @@ import threading
 
 from .config import Config
 
-SECRETS = {"PIHOLE_1_PASSWORD", "PIHOLE_2_PASSWORD", "UNIFI_PASS", "LIST_TOKEN", "METRICS_TOKEN", "WEBHOOK_URL", "UPTIME_KUMA_URL"}
-URLS = {"PIHOLE_1_URL", "PIHOLE_2_URL", "PIHOLE_VIP_URL", "UNIFI_URL", "WEBHOOK_URL", "UPTIME_KUMA_URL"}
-PLAIN = {"PIHOLE_1_NAME", "PIHOLE_2_NAME", "SMTP_HOST", "SMTP_PORT", "MAIL_FROM", "MAIL_TO", "UNIFI_USER", "UNIFI_SITE",
+SECRETS = {"SYNC_TOKEN", "SYNC_FROM_TOKEN", "PIHOLE_1_PASSWORD", "PIHOLE_2_PASSWORD", "UNIFI_PASS", "LIST_TOKEN", "METRICS_TOKEN", "WEBHOOK_URL", "UPTIME_KUMA_URL"}
+URLS = {"SYNC_FROM", "PIHOLE_1_URL", "PIHOLE_2_URL", "PIHOLE_VIP_URL", "UNIFI_URL", "WEBHOOK_URL", "UPTIME_KUMA_URL"}
+PLAIN = {"PIHOLE_1_DESC", "PIHOLE_2_DESC", "PIHOLE_1_NAME", "PIHOLE_2_NAME", "SMTP_HOST", "SMTP_PORT", "MAIL_FROM", "MAIL_TO", "UNIFI_USER", "UNIFI_SITE",
          "UNIFI_GROUP", "UNIFI_GROUP6", "UNIFI_DRY_RUN"}
 KEYS = SECRETS | URLS | PLAIN
 NAME_RE = re.compile(r"^[A-Za-z0-9 ._-]{1,30}$")
@@ -67,6 +67,8 @@ def _check(key: str, val: str) -> str:
                 raise ConnectionsError(f"{key}: not an e-mail address: {a.strip()}")
     elif key in ("PIHOLE_1_NAME", "PIHOLE_2_NAME") and not NAME_RE.match(val):
         raise ConnectionsError(f"{key}: 1-30 chars (letters, digits, space . _ -)")
+    elif key in ("PIHOLE_1_DESC", "PIHOLE_2_DESC") and not re.match(r"^[^\x00-\x1f<>]{1,40}$", val):
+        raise ConnectionsError(f"{key}: 1-40 characters, no < or >")
     elif key == "UNIFI_DRY_RUN" and val.lower() not in ("true", "false"):
         raise ConnectionsError("UNIFI_DRY_RUN: true or false")
     elif len(val) > 500:

@@ -40,8 +40,9 @@ class PiholeError(Exception):
 
 
 class Node:
-    def __init__(self, name: str, url: str, password, verify_tls: bool = True):
+    def __init__(self, name: str, url: str, password, verify_tls: bool = True, desc: str = ""):
         self.name, self.url, self.password = name, url.rstrip("/"), password
+        self.desc = desc
         self._ctx = _ctx(verify_tls)
         self._sid: str | None = None
         self._lock = threading.Lock()
@@ -102,7 +103,7 @@ class Node:
 
     # ---- one node
     def status(self, top: int = 10) -> dict:
-        out: dict = {"name": self.name, "url": self.url, "online": False}
+        out: dict = {"name": self.name, "desc": self.desc, "url": self.url, "online": False}
         t0 = time.monotonic()
         try:
             summ = self.get("/api/stats/summary")
@@ -189,6 +190,39 @@ class Node:
                 raise PiholeError("a gravity run is already in progress" if e.code == 409 else f"HTTP {e.code}") from e
         return "\n".join(text.strip().splitlines()[-12:])
 
+    def put(self, path: str, body: dict):
+        with self._lock:
+            for attempt in (1, 2):
+                if self._sid is None:
+                    self._login()
+                try:
+                    return self._open("PUT", path, body, sid=self._sid or None)
+                except urllib.error.HTTPError as e:
+                    if e.code == 401 and attempt == 1:
+                        self._sid = None
+                        continue
+                    raise PiholeError(f"HTTP {e.code} on {path}") from e
+        raise PiholeError("unreachable")
+
+    def groups_view(self) -> dict:
+        g = self.get("/api/groups").get("groups", [])
+        c = self.get("/api/clients").get("clients", [])
+        lists = self.get("/api/lists").get("lists", [])
+        return {"groups": [{"id": x["id"], "name": x["name"], "enabled": x.get("enabled", True)} for x in g],
+                "clients": [{"client": x["client"], "name": x.get("name"), "comment": x.get("comment"), "groups": x.get("groups", [])} for x in c],
+                "lists": [{"address": x["address"], "comment": x.get("comment"), "groups": x.get("groups", []),
+                           "enabled": x.get("enabled", True), "type": x.get("type", "block")} for x in lists]}
+
+    def set_client_groups(self, client: str, group_ids: list[int], comment) -> None:
+        self.put("/api/clients/" + urllib.request.quote(client, safe=""), {"comment": comment, "groups": group_ids})
+
+    def set_list_groups(self, address: str, group_ids: list[int], comment, enabled: bool, ltype: str) -> None:
+        self.put("/api/lists/" + urllib.request.quote(address, safe="") + "?type=" + ltype,
+                 {"comment": comment, "type": ltype, "groups": group_ids, "enabled": enabled})
+
+    def top_permitted(self, n: int = 100) -> list[dict]:
+        return self.get(f"/api/stats/top_domains?blocked=false&count={n}").get("domains", [])
+
     def history(self) -> list[dict]:
         return self.get("/api/history").get("history", [])
 
@@ -205,7 +239,7 @@ def nodes_from_env(env=None) -> tuple[list[Node], Node | None]:
     for i in (1, 2):
         url = env.get(f"PIHOLE_{i}_URL", "").strip()
         if url:
-            nodes.append(Node(env.get(f"PIHOLE_{i}_NAME", f"pihole{i}"), url, env.get(f"PIHOLE_{i}_PASSWORD", common), verify))
+            nodes.append(Node(env.get(f"PIHOLE_{i}_NAME", f"pihole{i}"), url, env.get(f"PIHOLE_{i}_PASSWORD", common), verify, env.get(f"PIHOLE_{i}_DESC", "").strip()))
     vip_url = env.get("PIHOLE_VIP_URL", "").strip()
     vip = None
     if vip_url:       # the VIP sits on one of the nodes: start with the first node's password, fall back to the others
@@ -268,6 +302,102 @@ class Cluster:
                 self._cache = None
         threading.Thread(target=work, daemon=True, name=f"gravity-{name}").start()
         return True
+
+    # ---- groups / clients (read from every node, write to the chosen nodes)
+    def groups(self) -> dict:
+        out = {}
+        for n in self.nodes:
+            try:
+                out[n.name] = {"online": True, **n.groups_view()}
+            except (PiholeError, urllib.error.URLError, OSError, ValueError, KeyError) as e:
+                out[n.name] = {"online": False, "error": str(getattr(e, "reason", e))[:120]}
+        return out
+
+    def set_groups(self, kind: str, node: str, key: str, group_names: list[str]) -> dict:
+        targets = self.nodes if node == "all" else [self.node(node)]
+        res = {}
+        for n in targets:
+            try:
+                view = n.groups_view()
+                ids = {g["name"]: g["id"] for g in view["groups"]}
+                missing = [g for g in group_names if g not in ids]
+                if missing:
+                    res[n.name] = "group missing: " + ", ".join(missing)
+                    continue
+                gids = [ids[g] for g in group_names]
+                if kind == "client":
+                    cur = next((c for c in view["clients"] if c["client"] == key), None)
+                    if cur is None:
+                        res[n.name] = "client not found"
+                        continue
+                    n.set_client_groups(key, gids, cur.get("comment"))
+                else:
+                    cur = next((x for x in view["lists"] if x["address"] == key), None)
+                    if cur is None:
+                        res[n.name] = "adlist not found"
+                        continue
+                    n.set_list_groups(key, gids, cur.get("comment"), cur["enabled"], cur["type"])
+                res[n.name] = "ok"
+            except (PiholeError, urllib.error.URLError, OSError, ValueError, KeyError) as e:
+                res[n.name] = str(getattr(e, "reason", e))[:120]
+        return res
+
+    # ---- where do the clients really connect? (top permitted domains -> IPs -> countries)
+    geo_dir = None
+
+    def destinations(self, force: bool = False) -> dict:
+        with self._lock:
+            c = getattr(self, "_dest", None)
+            if not force and c and time.monotonic() - c[0] < 3600:
+                return c[1]
+        import socket
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        counts: Counter = Counter()
+        for n in self.nodes:
+            try:
+                for d in n.top_permitted(100):
+                    counts[d["domain"]] += d.get("count", 0)
+            except (PiholeError, urllib.error.URLError, OSError, ValueError, KeyError):
+                pass
+
+        def resolve(dom):
+            try:
+                info = socket.getaddrinfo(dom, None, socket.AF_INET, socket.SOCK_STREAM)
+                return dom, info[0][4][0]
+            except OSError:
+                return dom, None
+        ips: dict = {}
+        with ThreadPoolExecutor(max_workers=16) as ex:
+            futs = [ex.submit(resolve, d) for d in counts]
+            try:
+                for f in as_completed(futs, timeout=20):
+                    d, ip = f.result()
+                    ips[d] = ip
+            except Exception:
+                pass
+        from . import geo as geomod
+        by_cc: dict = {}
+        geo = geomod.Geo(self.geo_dir) if self.geo_dir else None
+        try:
+            for dom, ip in ips.items():
+                if not ip or ip.startswith(("0.", "127.", "10.", "192.168.")) or not geo or not geo.available:
+                    continue
+                cc = (geo.lookup(ip) or {}).get("cc")
+                if cc:
+                    e = by_cc.setdefault(cc, {"cc": cc, "count": 0, "domains": []})
+                    e["count"] += counts[dom]
+                    e["domains"].append((counts[dom], dom))
+        finally:
+            if geo:
+                geo.close()
+        out = sorted(by_cc.values(), key=lambda e: -e["count"])
+        for e in out:
+            e["domains"] = [d for _, d in sorted(e["domains"], reverse=True)[:4]]
+        res = {"countries": out, "domains": len(counts), "resolved": sum(1 for v in ips.values() if v),
+               "geo": bool(geo and geo.available)}
+        with self._lock:
+            self._dest = (time.monotonic(), res)
+        return res
 
     # ---- extra: 24 h history per node and dead-list detection
     def extra(self, force: bool = False) -> dict:

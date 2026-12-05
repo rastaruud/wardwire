@@ -44,6 +44,9 @@ SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 15, 8, 1
 RP_NAME = "wardwire"
 
 
+ROLES = ("admin", "viewer")
+
+
 class AuthError(Exception):
     def __init__(self, message: str, status: int = 400, retry_after: int | None = None):
         super().__init__(message)
@@ -158,6 +161,11 @@ class Auth:
                 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
             """)
         try:
+            with self._db() as c:                      # 0.6.0: roles (existing users stay admins)
+                c.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
+        except sqlite3.OperationalError:
+            pass
+        try:
             os.chmod(self.path, 0o600)
         except OSError:
             pass
@@ -212,13 +220,15 @@ class Auth:
         if username and pw.lower() == username.lower():
             raise AuthError("Password must not equal the username.")
 
-    def _create_user(self, username: str, password: str) -> int:
+    def _create_user(self, username: str, password: str, role: str = "admin") -> int:
         u = self._check_username(username)
         self._check_password(password, u)
+        if role not in ROLES:
+            raise AuthError("Role must be admin or viewer.")
         try:
             with self._db() as c:
-                cur = c.execute("INSERT INTO users(username, pw_hash, handle, created) VALUES(?,?,?,?)",
-                                (u, hash_password(password), os.urandom(32), int(time.time())))
+                cur = c.execute("INSERT INTO users(username, pw_hash, handle, created, role) VALUES(?,?,?,?,?)",
+                                (u, hash_password(password), os.urandom(32), int(time.time()), role))
                 return cur.lastrowid
         except sqlite3.IntegrityError:
             raise AuthError("User already exists.", 409)
@@ -253,17 +263,66 @@ class Auth:
         if not token:
             return None
         with self._db() as c:
-            row = c.execute("""SELECT s.state, s.expires, u.id AS uid, u.username FROM sessions s
+            row = c.execute("""SELECT s.state, s.expires, u.id AS uid, u.username, u.role FROM sessions s
                                JOIN users u ON u.id = s.user_id WHERE s.token_hash=?""", (_tok_hash(token),)).fetchone()
             if not row or row["expires"] < time.time():
                 return None
-            return {"state": row["state"], "user_id": row["uid"], "username": row["username"]}
+            return {"state": row["state"], "user_id": row["uid"], "username": row["username"], "role": row["role"]}
 
     def set_state(self, token: str, state: str) -> None:
         now = int(time.time())
         with self._db() as c:
             c.execute("UPDATE sessions SET state=?, expires=? WHERE token_hash=?",
                       (state, now + SESSION_TTL[state], _tok_hash(token)))
+
+    # ---- user administration (admins only; the web layer enforces that)
+    def users(self) -> list[dict]:
+        with self._db() as c:
+            rows = c.execute("SELECT id, username, role, created, totp_secret IS NOT NULL AS totp, "
+                             "(SELECT COUNT(*) FROM passkeys p WHERE p.user_id=users.id) AS keys FROM users ORDER BY username").fetchall()
+        return [{"id": r["id"], "username": r["username"], "role": r["role"], "created": r["created"],
+                 "totp": bool(r["totp"]), "passkeys": r["keys"]} for r in rows]
+
+    def _admins(self, c) -> int:
+        return c.execute("SELECT COUNT(*) FROM users WHERE role='admin'").fetchone()[0]
+
+    def create_user(self, username: str, password: str, role: str) -> int:
+        return self._create_user(username, password, role)
+
+    def set_role(self, user_id: int, role: str) -> None:
+        if role not in ROLES:
+            raise AuthError("Role must be admin or viewer.")
+        with self._db() as c:
+            row = c.execute("SELECT role FROM users WHERE id=?", (user_id,)).fetchone()
+            if not row:
+                raise AuthError("Unknown user.", 404)
+            if row["role"] == "admin" and role != "admin" and self._admins(c) <= 1:
+                raise AuthError("There must be at least one admin.", 409)
+            c.execute("UPDATE users SET role=? WHERE id=?", (role, user_id))
+
+    def delete_user(self, user_id: int) -> None:
+        with self._db() as c:
+            row = c.execute("SELECT role FROM users WHERE id=?", (user_id,)).fetchone()
+            if not row:
+                raise AuthError("Unknown user.", 404)
+            if row["role"] == "admin" and self._admins(c) <= 1:
+                raise AuthError("There must be at least one admin.", 409)
+            for tbl in ("sessions", "passkeys"):
+                c.execute(f"DELETE FROM {tbl} WHERE user_id=?", (user_id,))
+            c.execute("DELETE FROM users WHERE id=?", (user_id,))
+
+    def admin_reset(self, user_id: int, new_password, reset_mfa: bool) -> None:
+        with self._db() as c:
+            row = c.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone()
+            if not row:
+                raise AuthError("Unknown user.", 404)
+            if new_password:
+                self._check_password(new_password, row["username"])
+                c.execute("UPDATE users SET pw_hash=? WHERE id=?", (hash_password(new_password), user_id))
+            if reset_mfa:
+                c.execute("UPDATE users SET totp_secret=NULL, totp_pending=NULL, totp_last=0 WHERE id=?", (user_id,))
+                c.execute("DELETE FROM passkeys WHERE user_id=?", (user_id,))
+            c.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
 
     def sessions(self, user_id: int, current: str | None) -> list[dict]:
         now = int(time.time())

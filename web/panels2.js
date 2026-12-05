@@ -74,7 +74,7 @@
         ${g.error ? `<span class="crit small">✕ ${esc(g.error)}</span>` : ""}
         ${g.output && !g.running ? `<details><summary class="small">Last gravity output</summary><pre class="gravout">${esc(g.output)}</pre></details>` : ""}</div>`;
     };
-    el.innerHTML = row("all", "All nodes", PH.nodes.some((n) => n.online)) + PH.nodes.map((n) => row(n.name, n.name, n.online)).join("") + `<div id="ph-ctl-msg" class="small ${lastMsg[1]}" aria-live="polite">${esc(lastMsg[0])}</div>`;
+    el.innerHTML = row("all", "All nodes", PH.nodes.some((n) => n.online)) + PH.nodes.map((n) => row(n.name, window.WW.lab(n), n.online)).join("") + `<div id="ph-ctl-msg" class="small ${lastMsg[1]}" aria-live="polite">${esc(lastMsg[0])}</div>`;
   }
   let lastMsg = ["", "muted"];
   const msg = (t, c) => { lastMsg = [t, c || "muted"]; const m = $("ph-ctl-msg"); if (m) { m.textContent = t; m.className = "small " + lastMsg[1]; } };
@@ -158,12 +158,13 @@
 
   // ------------------------------------------------------------------ Connections
   const GROUPS = [
-    ["Pi-hole 1", "pihole1", [["PIHOLE_1_NAME", "Name"], ["PIHOLE_1_URL", "URL (http://10.0.0.28)"], ["PIHOLE_1_PASSWORD", "App password", true]]],
-    ["Pi-hole 2", "pihole2", [["PIHOLE_2_NAME", "Name"], ["PIHOLE_2_URL", "URL (http://10.0.0.29)"], ["PIHOLE_2_PASSWORD", "App password", true]]],
+    ["Pi-hole 1", "pihole1", [["PIHOLE_1_NAME", "Name"], ["PIHOLE_1_DESC", "Description (e.g. RaspberryPI)"], ["PIHOLE_1_URL", "URL (http://10.0.0.28)"], ["PIHOLE_1_PASSWORD", "App password", true]]],
+    ["Pi-hole 2", "pihole2", [["PIHOLE_2_NAME", "Name"], ["PIHOLE_2_DESC", "Description (e.g. Portainer)"], ["PIHOLE_2_URL", "URL (http://10.0.0.29)"], ["PIHOLE_2_PASSWORD", "App password", true]]],
     ["Virtual IP", "vip", [["PIHOLE_VIP_URL", "URL (http://10.0.0.8)"]]],
     ["Mail alerts", "mail", [["SMTP_HOST", "SMTP host"], ["SMTP_PORT", "Port"], ["MAIL_FROM", "Sender"], ["MAIL_TO", "Recipient(s)"]]],
     ["UniFi", "unifi", [["UNIFI_URL", "URL"], ["UNIFI_USER", "User"], ["UNIFI_PASS", "Password", true], ["UNIFI_SITE", "Site"], ["UNIFI_GROUP", "IPv4 group"], ["UNIFI_GROUP6", "IPv6 group (optional)"], ["UNIFI_DRY_RUN", "Dry run (true/false)"]]],
     ["Tokens", null, [["LIST_TOKEN", "List token (lists need ?token=...)", true], ["METRICS_TOKEN", "Metrics token (enables /metrics)", true]]],
+    ["Replica sync", null, [["SYNC_TOKEN", "Token others need to copy my settings (primary)", true], ["SYNC_FROM", "Primary URL (set this on the replica)"], ["SYNC_FROM_TOKEN", "Primary's token (replica)", true]]],
     ["Notifications", "webhook", [["WEBHOOK_URL", "Webhook URL (JSON POST)", true], ["UPTIME_KUMA_URL", "Uptime Kuma push URL", true]]],
   ];
   const ph = (k, secret, c) => secret ? (c[k].set ? "set (leave empty to keep)" : "not set") : "";
@@ -173,8 +174,34 @@
     $("conn-form").innerHTML = GROUPS.map(([title, test, fields]) => `<fieldset><legend>${esc(title)}</legend><div class="connrow">${fields.map(([k, label, secret]) =>
       `<label class="field">${esc(label)}<input type="${secret ? "password" : "text"}" data-conn="${k}" autocomplete="off" spellcheck="false" value="${secret ? "" : esc(c[k].value || "")}" placeholder="${esc(ph(k, secret, c))}">
         <span class="src">${esc(c[k].source === "dashboard" ? "set here" : c[k].source === "environment" ? "from Portainer" : "not set")}${secret && c[k].set ? ` · <a href="#" data-clear="${k}">clear</a>` : ""}</span></label>`).join("")}</div>
-      <div class="inline"><button class="btn small" data-save-conn="${esc(title)}" type="button">Save</button>${test ? `<button class="btn ghost small" data-test="${test}" type="button">Test</button>` : ""}<span class="small muted" data-connmsg="${esc(title)}" aria-live="polite"></span></div></fieldset>`).join("");
+      <div class="inline"><button class="btn small" data-save-conn="${esc(title)}" type="button">Save</button>${test ? `<button class="btn ghost small" data-test="${test}" type="button">Test</button>` : ""}<button class="btn ghost small connclose" type="button">Close</button><span class="small muted" data-connmsg="${esc(title)}" aria-live="polite"></span></div></fieldset>`).join("");
+    let nodes = [];
+    try { nodes = (await api("/api/pihole")).nodes || []; } catch {}
+    const norm = (u) => String(u || "").replace(/\/+$/, "");
+    $("conn-tiles").innerHTML = GROUPS.map(([title, test, fields], i) => {
+      const set = fields.filter(([k, , s]) => (s ? c[k].set : c[k].value));
+      const urlKey = fields.find(([k]) => /_URL$/.test(k) && !/WEBHOOK|KUMA|SYNC/.test(k));
+      const node = urlKey && nodes.find((n) => norm(n.url) === norm(c[urlKey[0]].value));
+      let st = set.length ? `<span class="ok"><b aria-hidden="true">✓</b> ${set.length} of ${fields.length} set</span>` : `<span class="muted">not set</span>`;
+      if (node) st = node.online ? `<span class="ok"><b aria-hidden="true">✓</b> online</span>` : `<span class="crit"><b aria-hidden="true">✕</b> offline</span>`;
+      const name = fields[0][0].endsWith("_NAME") ? [c[fields[0][0]].value, c[fields[1][0]].value].filter(Boolean) : [];
+      const head = name.length === 2 ? `${name[0]} (${name[1]})` : name[0] || title;
+      return `<button type="button" class="ctile" data-conn-open="${i}"><b>${esc(head)}</b><span class="small muted">${esc(head === title ? "" : title)}</span>${st}</button>`;
+    }).join("");
+    if (openConn != null) setConnOpen(openConn);
   }
+  let openConn = null;
+  function setConnOpen(i) {
+    openConn = i;
+    document.querySelectorAll("#conn-form fieldset").forEach((f, k) => f.classList.toggle("open", k === i));
+    $("conn-backdrop").hidden = i == null;
+  }
+  document.addEventListener("click", (e) => {
+    const o = e.target.closest("[data-conn-open]");
+    if (o) return setConnOpen(+o.dataset.connOpen);
+    if (e.target.closest(".connclose") || e.target.id === "conn-backdrop") setConnOpen(null);
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openConn != null) setConnOpen(null); });
   document.addEventListener("click", async (e) => {
     const clr = e.target.closest("[data-clear]");
     if (clr) { e.preventDefault(); try { await api("/api/connections", { values: { [clr.dataset.clear]: "__clear__" } }); await loadConnections(); document.dispatchEvent(new Event("ww:connections")); } catch (er) { alert(er.message); } return; }

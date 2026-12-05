@@ -274,3 +274,10 @@ Only worthwhile if the dashboard matters to you. The list URLs in Pi-hole are fi
 pip install -r requirements.txt pytest
 PYTHONPATH=src pytest -q
 ```
+
+## Roles, quarantine, preview, replica (0.6.0)
+- **Users**: Settings > Users. Viewers are read-only.
+- **Quarantine**: a feed growing more than 2x, or with 200+ allowlisted domains, is held back (old cache stays) until you approve it in the Feeds tab.
+- **Preview**: Settings > Preview build, nothing is published.
+- **Export**: Feeds tab (CSV/JSON); lookup results have export buttons.
+- **Replica**: primary sets `SYNC_TOKEN`; replica sets `SYNC_FROM` and `SYNC_FROM_TOKEN`. Only settings are copied, connections stay local.

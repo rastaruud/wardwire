@@ -19,15 +19,17 @@
   // ------------------------------------------------------------------ Pi-hole
   const dur = (ts) => (ts ? ago(new Date(ts * 1000).toISOString()) : "unknown");
 
+  const lab = (n) => n.desc ? `${n.name} (${n.desc})` : n.name;
+  window.WW.lab = lab;
   function nodeTile(n) {
     if (!n.online) {
-      return `<div class="node down"><h3><span>${esc(n.name)}</span><span class="badge"><b aria-hidden="true">✕</b> offline</span></h3>
+      return `<div class="node down"><h3><span>${esc(lab(n))}</span><span class="badge"><b aria-hidden="true">✕</b> offline</span></h3>
         <div class="sub">${esc(n.url)}</div><p>${esc(n.error || "not reachable")}</p></div>`;
     }
     const off = n.blocking && n.blocking !== "enabled";
     const v = n.version || {};
     return `<div class="node ${off ? "warnstate" : "up"}">
-      <h3><span>${esc(n.name)}</span><span class="badge"><b aria-hidden="true">${off ? "!" : "✓"}</b> ${off ? "blocking " + esc(n.blocking) : "blocking on"}</span></h3>
+      <h3><span>${esc(lab(n))}</span><span class="badge"><b aria-hidden="true">${off ? "!" : "✓"}</b> ${off ? "blocking " + esc(n.blocking) : "blocking on"}</span></h3>
       <div class="sub">${esc(n.url)} · ${esc(n.hostname || "")} · Pi-hole ${esc(v.core || "?")} / FTL ${esc(v.ftl || "?")} · ${n.latency_ms} ms</div>
       <div class="nodegrid">
         <div><b>${fmt(n.queries)}</b><span>queries</span></div>
@@ -93,8 +95,8 @@
     if (!PH || !PH.enabled) { el.hidden = true; return; }
     el.hidden = false;
     const tiles = PH.nodes.map((n) => n.online
-      ? `<div class="kpi tile ${n.blocking === "enabled" || !n.blocking ? "teal" : "amber"}"><div class="v">${n.percent_blocked} %</div><div class="l">${esc(n.name)} · ${fmt(n.queries)} queries</div><div class="s">${n.blocking === "enabled" || !n.blocking ? "✓ blocking on" : "! blocking " + esc(n.blocking)}</div></div>`
-      : `<div class="kpi tile red"><div class="v">offline</div><div class="l">${esc(n.name)}</div><div class="s">✕ ${esc(n.error || "not reachable")}</div></div>`);
+      ? `<div class="kpi tile ${n.blocking === "enabled" || !n.blocking ? "teal" : "amber"}"><div class="v">${n.percent_blocked} %</div><div class="l">${esc(lab(n))} · ${fmt(n.queries)} queries</div><div class="s">${n.blocking === "enabled" || !n.blocking ? "✓ blocking on" : "! blocking " + esc(n.blocking)}</div></div>`
+      : `<div class="kpi tile red"><div class="v">offline</div><div class="l">${esc(lab(n))}</div><div class="s">✕ ${esc(n.error || "not reachable")}</div></div>`);
     const v = PH.vip || {};
     if (v.configured) {
       tiles.push(v.online && v.holder

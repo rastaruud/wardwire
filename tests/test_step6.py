@@ -131,6 +131,21 @@ class _FakePihole(http.server.BaseHTTPRequestHandler):
             return self._send(200, {"session": {"valid": True, "sid": "SID1", "validity": 300}})
         self._send(401, {"session": {"valid": False, "sid": None}})
 
+    def do_PUT(self):  # noqa: N802
+        n = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(n) or b"{}")
+        if self.headers.get("sid") != "SID1":
+            return self._send(401, {})
+        self.node.setdefault("puts", []).append((self.path, body))
+        if self.path.startswith("/api/clients/"):
+            for c in self.node["clients"]:
+                if self.path.endswith(c["client"].replace(":", "%3A")):
+                    c["groups"] = body["groups"]
+        if self.path.startswith("/api/lists/"):
+            for x in self.node.setdefault("adlists", []):
+                x["groups"] = body["groups"]
+        self._send(200, {})
+
     def do_DELETE(self):  # noqa: N802
         self._send(204, {})
 
@@ -149,9 +164,16 @@ class _FakePihole(http.server.BaseHTTPRequestHandler):
                                                 "web": {"local": {"version": "v6.6"}}}})
         if p.startswith("/api/info/host"):
             return self._send(200, {"host": {"uname": {"nodename": nd["host"]}}})
+        if p.startswith("/api/groups"):
+            return self._send(200, {"groups": [{"id": 0, "name": "Default", "enabled": True}, {"id": 5, "name": "Security", "enabled": True}]})
+        if p.startswith("/api/clients"):
+            nd.setdefault("clients", [{"client": "10.0.0.50", "name": "laptop", "comment": None, "groups": [0]}])
+            return self._send(200, {"clients": nd["clients"]})
         if p.startswith("/api/lists"):
-            return self._send(200, {"lists": [{"address": a, "enabled": True} for a in nd["lists"]]})
-        if p.startswith("/api/stats/top_domains"):
+            return self._send(200, {"lists": [{"address": a, "enabled": True, "groups": [0], "type": "block", "comment": None} for a in nd["lists"]]})
+        if p.startswith("/api/stats/top_domains") and "blocked=false" in p:
+            return self._send(200, {"domains": [{"domain": "good.example", "count": 40}, {"domain": "cdn.example", "count": 10}]})
+        if p.startswith("/api/stats/top_domains") and "blocked=false" not in p:
             return self._send(200, {"domains": [{"domain": "evil.example", "count": 12}, {"domain": "ads.example", "count": 3}]})
         if p.startswith("/api/stats/top_clients"):
             return self._send(200, {"clients": [{"ip": "10.0.0.50", "name": "laptop", "count": 9}]})

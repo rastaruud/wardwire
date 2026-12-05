@@ -1,0 +1,205 @@
+"""Step 8: roles, quarantine, preview, history, Pi-hole groups, destinations, export, replica sync."""
+import json
+import os
+import urllib.error
+import urllib.request
+
+import pytest
+
+from wardwire import build, settings, sync
+from wardwire.config import load_config
+from test_wardwire import _get, _login, web  # noqa: F401
+from test_step6 import _post, cluster, _isolate_env  # noqa: F401
+
+
+def _login_as(web, user, pw):
+    req = urllib.request.Request(web + "/auth/login", method="POST", headers={"Content-Type": "application/json"},
+                                 data=json.dumps({"username": user, "password": pw}).encode())
+    with urllib.request.urlopen(req) as r:
+        return {"Cookie": r.headers["Set-Cookie"].split(";")[0]}
+
+
+# ---------------------------------------------------------------- roles
+
+def test_roles_viewer_is_read_only_and_last_admin_is_protected(web):
+    h = _login(web)
+    st, res = _post(web, "/api/users", {"op": "create", "username": "guest", "password": "another long passphrase", "role": "viewer"}, h)
+    assert st == 200 and {u["username"] for u in res["users"]} == {"admin", "guest"}
+    guest = _login_as(web, "guest", "another long passphrase")
+    assert json.loads(_get(web + "/api/config", guest)[1])["role"] == "viewer"
+    assert _get(web + "/api/settings", guest)[0] == 200 and _get(web + "/api/pihole", guest)[0] == 200
+    assert _get(web + "/api/users", guest)[0] == 403 and _get(web + "/api/audit", guest)[0] == 403
+    assert _get(web + "/api/connections", guest)[0] == 403
+    assert _post(web, "/api/rebuild", {}, guest)[0] == 403
+    assert _post(web, "/api/settings", {"op": "add_block", "items": ["x.example"]}, guest)[0] == 403
+    assert _post(web, "/api/users", {"op": "create", "username": "x", "password": "another long passphrase", "role": "admin"}, guest)[0] == 403
+    users = {u["username"]: u["id"] for u in res["users"]}
+    assert _post(web, "/api/users", {"op": "role", "id": users["admin"], "role": "viewer"}, h)[0] == 409      # not yourself
+    assert _post(web, "/api/users", {"op": "delete", "id": users["admin"]}, h)[0] == 409
+    assert _post(web, "/api/users", {"op": "role", "id": users["guest"], "role": "admin"}, h)[0] == 200
+    assert _post(web, "/api/users", {"op": "role", "id": users["guest"], "role": "viewer"}, h)[0] == 200
+    web.app.auth.set_role(users["guest"], "viewer")
+    from wardwire.auth import AuthError
+    with pytest.raises(AuthError):
+        web.app.auth.set_role(users["admin"], "viewer")                                                  # would leave no admin
+    st, res = _post(web, "/api/users", {"op": "reset", "id": users["guest"], "password": "a third long passphrase", "reset_mfa": True}, h)
+    assert st == 200
+    assert _get(web + "/api/config", guest)[0] == 401                                                       # sessions were dropped
+    assert _post(web, "/api/users", {"op": "delete", "id": users["guest"]}, h)[0] == 200
+
+
+# ---------------------------------------------------------------- quarantine, preview, history
+
+def _grow_ads_a(env, n=900):
+    big = "\n".join(f"||new{i}.tracker.example^" for i in range(n))
+    (env.root / "ads_a.txt").write_text("! Adblock\n" + big + "\n")
+
+
+def test_quarantine_holds_a_feed_that_explodes_until_approved(env):
+    cfg = env.cfg
+    build.run_build(cfg, refresh_geo=False)
+    before = (cfg.public_dir / "domains-ads.txt").read_text()
+    _grow_ads_a(env)
+    data = build.run_build(cfg, refresh_geo=False)
+    f = {x["name"]: x for x in data["feeds"]}["ads-a"]
+    assert f["state"] == "quarantined" and "grew from" in f["detail"]
+    assert (cfg.public_dir / "domains-ads.txt").read_text() == before            # old version stays active
+    assert any("held back" in p for p in data["problems"])
+    data = build.run_build(cfg, refresh_geo=False)                                # still held without approval
+    assert {x["name"]: x for x in data["feeds"]}["ads-a"]["state"] == "quarantined"
+    build.approve_feed(cfg, "ads-a")
+    data = build.run_build(cfg, refresh_geo=False)
+    assert {x["name"]: x for x in data["feeds"]}["ads-a"]["state"] == "ok"
+    assert "new5.tracker.example" in (cfg.public_dir / "domains-ads.txt").read_text()
+    assert build.read_approvals(cfg) == set()                                     # approval is single use
+
+
+def test_quarantine_on_allowlist_hits(env):
+    cfg = env.cfg
+    allow = "\n".join(f"safe{i}.example" for i in range(400))
+    (cfg.config_dir / "allowlist.txt").write_text(allow + "\n")
+    cfg2 = load_config(cfg.config_dir)
+    cfg2.ensure_dirs()
+    build.run_build(cfg2, refresh_geo=False)
+    (env.root / "ads_a.txt").write_text("! Adblock\n" + "\n".join(f"||ad{i}.tracker.example^" for i in range(300)) + "\n"
+                                        + "\n".join(f"||safe{i}.example^" for i in range(300)) + "\n")
+    data = build.run_build(cfg2, refresh_geo=False)
+    f = {x["name"]: x for x in data["feeds"]}["ads-a"]
+    assert f["state"] == "quarantined" and "allowlist" in f["detail"]
+
+
+def test_preview_writes_nothing_and_reports_diff(env):
+    cfg = env.cfg
+    build.run_build(cfg, refresh_geo=False)
+    snap = {p.name: p.read_bytes() for p in cfg.public_dir.iterdir()}
+    state = (cfg.state_dir / "state.json").read_bytes()
+    settings.update(cfg, "add_block", {"items": ["preview-only.example"]})
+    res = build.run_build(cfg, refresh_geo=False, preview=True)
+    custom = next(f for f in res["files"] if f["file"] == "domains-custom.txt")
+    assert res["preview"] and custom["added"] == 1 and custom["added_sample"] == ["preview-only.example"]
+    assert {p.name: p.read_bytes() for p in cfg.public_dir.iterdir()} == snap
+    assert (cfg.state_dir / "state.json").read_bytes() == state
+    assert not (cfg.public_dir / "domains-custom.txt").exists()
+
+
+def test_history_and_web_preview(web, env):
+    h = _login(web)
+    st, body, _ = _get(web + "/api/history", h)
+    hist = json.loads(body)
+    assert st == 200 and hist["builds"] >= 1 and hist["days"][0]["added"] > 0 and hist["newest"]
+    st, res = _post(web, "/api/preview", {}, h)
+    assert st == 200
+    import time
+    for _ in range(100):
+        r = json.loads(_get(web + "/api/preview", h)[1])
+        if not r["running"]:
+            break
+        time.sleep(0.2)
+    assert r["result"]["preview"] is True and r["error"] is None
+
+
+def test_quarantine_approve_endpoint(web, env):
+    h = _login(web)
+    assert _post(web, "/api/quarantine/approve", {"name": "Bad Name"}, h)[0] == 400
+    assert _post(web, "/api/quarantine/approve", {"name": "ads-a"}, h)[0] == 200
+    assert build.read_approvals(env.cfg) == {"ads-a"}
+    from wardwire import control
+    control.rebuild.clear()
+
+
+# ---------------------------------------------------------------- Pi-hole groups, destinations
+
+def test_pihole_groups_view_and_set(cluster):
+    g = cluster.groups()
+    assert g["pi1"]["clients"][0]["client"] == "10.0.0.50" and g["pi1"]["groups"][1]["name"] == "Security"
+    res = cluster.set_groups("client", "all", "10.0.0.50", ["Security"])
+    assert res == {"pi1": "ok", "pi2": "ok"} and cluster.n1["clients"][0]["groups"] == [5]
+    assert cluster.n1["puts"][-1][0] == "/api/clients/10.0.0.50"
+    assert cluster.set_groups("client", "pi1", "10.0.0.50", ["Nope"])["pi1"].startswith("group missing")
+    assert cluster.set_groups("client", "pi1", "1.1.1.1", ["Security"])["pi1"] == "client not found"
+    res = cluster.set_groups("list", "pi2", "http://a", ["Default", "Security"])
+    assert res == {"pi2": "ok"} and "type=block" in cluster.n2["puts"][-1][0] and cluster.n2["puts"][-1][1]["groups"] == [0, 5]
+
+
+def test_destinations(cluster, monkeypatch, tmp_path):
+    import socket
+    from wardwire import geo as geomod
+    real = socket.getaddrinfo
+    fake = {"good.example": "93.184.216.34", "cdn.example": "1.1.1.1"}
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *a, **k: [(2, 1, 6, "", (fake[host], 0))] if host in fake else real(host, *a, **k))
+
+    class FakeGeo:
+        available = True
+        def __init__(self, d): pass
+        def lookup(self, ip): return {"cc": "US" if ip.startswith("93") else "AU"}
+        def close(self): pass
+    monkeypatch.setattr(geomod, "Geo", FakeGeo)
+    cluster.geo_dir = tmp_path
+    d = cluster.destinations(force=True)
+    assert d["geo"] and d["resolved"] == 2
+    assert d["countries"][0] == {"cc": "US", "count": 80, "domains": ["good.example"]}      # 40 per node x 2 nodes
+
+
+# ---------------------------------------------------------------- export, replica sync
+
+def test_export_csv_and_json(web):
+    h = _login(web)
+    st, body, hd = _get(web + "/api/export?kind=domains&category=ads&format=csv", h)
+    lines = body.decode().splitlines()
+    assert st == 200 and lines[0] == "domain,category,score,feeds" and any(l.startswith("ad5.tracker.example,ads,2") for l in lines)
+    st, body, _ = _get(web + "/api/export?kind=ips&format=json", h)
+    rows = [json.loads(l) for l in body.decode().splitlines()]
+    assert st == 200 and any(r["network"] == "1.2.3.4" and r["first_seen"] for r in rows)
+    assert _get(web + "/api/export?kind=nope", h)[0] == 400
+    assert _get(web + "/api/export?kind=domains&category=../x", h)[0] == 400
+    assert _get(web + "/api/export?kind=ips")[0] == 401
+
+
+def test_replica_pulls_settings_from_primary(web, env, tmp_path, monkeypatch):
+    settings.update(env.cfg, "add_block", {"items": ["from-primary.example"]})
+    settings.update(env.cfg, "set_min_score", {"category": "ads", "value": 4})
+    assert _get(web + "/api/sync/settings")[0] == 404                           # disabled without a token
+    monkeypatch.setenv("SYNC_TOKEN", "s3cr3t")
+    assert _get(web + "/api/sync/settings")[0] == 401
+    assert _get(web + "/api/sync/settings", {"Authorization": "Bearer s3cr3t"})[0] == 200
+    # a second instance with its own data dir
+    monkeypatch.setenv("WARDWIRE_DATA", str(tmp_path / "replica"))
+    cfg2 = load_config(env.cfgdir)
+    cfg2.ensure_dirs()
+    monkeypatch.setenv("SYNC_FROM", str(web))
+    monkeypatch.setenv("SYNC_FROM_TOKEN", "wrong")
+    r = sync.pull(cfg2)
+    assert r["ok"] is False and "token rejected" in r["error"]
+    monkeypatch.setenv("SYNC_FROM_TOKEN", "s3cr3t")
+    r = sync.pull(cfg2)
+    assert r["ok"] and r["changed"]
+    assert settings.load(cfg2)["block"] == ["from-primary.example"] and settings.load(cfg2)["min_score"]["ads"] == 4
+    assert sync.pull(cfg2)["changed"] is False
+    assert sync.status(cfg2)["replica"] is True
+
+
+def test_replica_settings_are_read_only(web, monkeypatch):
+    h = _login(web)
+    monkeypatch.setenv("SYNC_FROM", "http://127.0.0.1:9")
+    st, res = _post(web, "/api/settings", {"op": "add_block", "items": ["x.example"]}, h)
+    assert st == 409 and "primary" in res["error"]

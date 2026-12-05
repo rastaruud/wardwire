@@ -78,7 +78,7 @@
 
   const STATE = {
     ok: ["✓", "ok", "ok"], cached: ["!", "Cache", "warn"], rejected: ["!", "rejected", "warn"],
-    error: ["✕", "error", "crit"], disabled: ["–", "off", "muted"],
+    error: ["✕", "error", "crit"], quarantined: ["!", "quarantined", "warn"], disabled: ["–", "off", "muted"],
   };
   const stateBadge = (s) => { const [i, t, c] = STATE[s] || ["?", s, "muted"]; return `<span class="${c}"><b aria-hidden="true">${i}</b> ${esc(t)}</span>`; };
 
@@ -122,6 +122,25 @@
     geoNames = c; geoTopo = t;
   }
 
+  // draws a choropleth into el; cs = [{cc,count}]
+  async function drawWorld(el, cs, unit) {
+    await ensureGeoAssets();
+    const byNum = {};
+    for (const c of cs) { const n = geoNames.numeric[c.cc]; if (n != null) byNum[n] = c; }
+    const alpha = Object.fromEntries(Object.entries(geoNames.numeric).map(([a, n]) => [n, a]));
+    const feats = topojson.feature(geoTopo, geoTopo.objects.countries).features.filter((f) => +f.id !== 10);
+    const proj = d3.geoNaturalEarth1().fitExtent([[2, 2], [958, 478]], { type: "Sphere" });
+    const path = d3.geoPath(proj);
+    const max = Math.max(1, ...cs.map((c) => c.count));
+    el.innerHTML = `<svg viewBox="0 0 960 480" role="img" aria-label="World map: ${esc(unit)} by country">${
+      feats.map((f) => {
+        const c = byNum[+f.id];
+        const name = (geoNames.names[alpha[+f.id]]) || (f.properties && f.properties.name) || "";
+        if (!c) return `<path d="${path(f)}" fill="var(--nodata)"/>`;
+        return `<path class="has" d="${path(f)}" fill="${ramp(Math.sqrt(c.count / max))}" data-tip="${esc(name)}: ${fmt(c.count)} ${esc(unit)}"/>`;
+      }).join("")}</svg>`;
+  }
+
   async function renderMap() {
     const cs = D.ips.countries, total = D.ips.blocked;
     const top = cs[0];
@@ -131,21 +150,8 @@
       ? `Most: ${(geoNames && geoNames.names[top.cc]) || top.cc} with ${fmt(top.count)}.`
       : "No geo database. The builder downloads DB-IP Lite on its next run with internet access.";
     if (!D.geo.available) { $("map").innerHTML = ""; $("maplegend").innerHTML = ""; renderCountries([]); return; }
-    await ensureGeoAssets();
-    const byNum = {};
-    for (const c of cs) { const n = geoNames.numeric[c.cc]; if (n != null) byNum[n] = c; }
-    const alpha = Object.fromEntries(Object.entries(geoNames.numeric).map(([a, n]) => [n, a]));
-    const feats = topojson.feature(geoTopo, geoTopo.objects.countries).features.filter((f) => +f.id !== 10);
-    const proj = d3.geoNaturalEarth1().fitExtent([[2, 2], [958, 478]], { type: "Sphere" });
-    const path = d3.geoPath(proj);
+    await drawWorld($("map"), cs, "blocked IPs");
     const max = Math.max(1, ...cs.map((c) => c.count));
-    $("map").innerHTML = `<svg viewBox="0 0 960 480" role="img" aria-label="World map of blocked IPs by country">${
-      feats.map((f) => {
-        const c = byNum[+f.id];
-        const name = (geoNames.names[alpha[+f.id]]) || (f.properties && f.properties.name) || "";
-        if (!c) return `<path d="${path(f)}" fill="var(--nodata)"/>`;
-        return `<path class="has" d="${path(f)}" fill="${ramp(Math.sqrt(c.count / max))}" data-tip="${esc(name)}: ${fmt(c.count)} blocked IPs"/>`;
-      }).join("")}</svg>`;
     const stops = Array.from({ length: 6 }, (_, i) => ramp(i / 5)).join(",");
     $("maplegend").innerHTML = `<span>less</span><span class="grad" style="background:linear-gradient(90deg,${stops})"></span><span>more (up to ${fmt(max)})</span>`;
     renderCountries(cs);
@@ -334,6 +340,8 @@
       h += `<p class="small muted">Location: ${esc((geoNames && geoNames.names[r.geo.cc]) || r.geo.cc || "?")} · Network: ${r.geo.asn ? "AS" + esc(r.geo.asn) : "?"} ${esc(r.geo.org || "")}</p>`;
     }
     h += explainHtml(r);
+    window.__lk = r;
+    h += `<div class="inline"><button class="btn ghost tiny" data-lkexp="json" type="button">Export JSON</button><button class="btn ghost tiny" data-lkexp="csv" type="button">Export CSV</button></div>`;
     const m = r.matches || [];
     if (m.length) {
       h += `<div class="scroll"><table><thead><tr><th>Entry</th><th>Category</th><th class="num">Score</th><th>Listed by</th>${r.type === "ip" ? "<th>First / last seen</th>" : ""}<th>Status</th></tr></thead><tbody>${m.map((x) => {
@@ -451,7 +459,7 @@
       $("status").className = "chip crit"; $("status").innerHTML = `<b>✕</b> Error while loading/rendering`;
     }
   }
-  window.WW = { $, esc, fmt, ago, zone, bars: (...a) => bars(...a), catLabel, getData: () => D, doLookup: (q) => doLookup(q), ramp: (t) => ramp(t), isDark: () => isDark() };
+  window.WW = { drawWorld: (...a) => drawWorld(...a), names: () => geoNames, $, esc, fmt, ago, zone, bars: (...a) => bars(...a), catLabel, getData: () => D, doLookup: (q) => doLookup(q), ramp: (t) => ramp(t), isDark: () => isDark() };
   addEventListener("ww:refresh", () => load());
   showTab();
   load();

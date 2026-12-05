@@ -39,6 +39,9 @@ services:
       UPTIME_KUMA_URL: ${UPTIME_KUMA_URL:-}
       # All of these can also be set in the dashboard (Settings > Connections), which takes precedence.
       LIST_TOKEN: ${LIST_TOKEN:-}            # optional: lists need ?token=...
+      SYNC_TOKEN: ${SYNC_TOKEN:-}              # optional: lets a replica copy settings
+      SYNC_FROM: ${SYNC_FROM:-}                # replica only: URL of the primary
+      SYNC_FROM_TOKEN: ${SYNC_FROM_TOKEN:-}
       METRICS_TOKEN: ${METRICS_TOKEN:-}      # optional: enables /metrics for Prometheus
       UNIFI_GROUP6: ${UNIFI_GROUP6:-}        # optional IPv6 group (type ipv6-address-group)
       UPDATE_CHECK: ${UPDATE_CHECK:-true}  # footer: ask GitHub whether a newer version exists (false = never contact GitHub)

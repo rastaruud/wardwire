@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+- Settings reorganised: sub-tabs (General, Connections, Users and security, Info and backup), collapsible cards, and connection tiles that open a form overlay.
+- Pi-hole description (e.g. "Pi-hole 1 (RaspberryPI)"), set in Connections or via PIHOLE_1_DESC / PIHOLE_2_DESC.
+- Several users with roles: admin or read-only viewer (Settings > Users).
+- Pi-hole groups and clients: assign devices and adlists to groups from the dashboard.
+- "Preview build": shows what would change before anything is published.
+- Automatic quarantine: feeds that grow >2x or contain many allowlisted domains are held back until approved.
+- Last 7 days panel: added/removed per day and newly blocked entries.
+- Export blocklists (CSV/JSON) and lookup results.
+- Map of where clients really connect (Pi-hole top permitted domains).
+- Replica mode: a second instance copies settings (SYNC_TOKEN, SYNC_FROM, SYNC_FROM_TOKEN).
+
 ## 0.5.0
 - Lookup moved to the Overview. New **Customize** button: show or hide every widget (saved per browser).
 - Phone layout: bottom tab bar, two-column tiles, single-column cards.

@@ -28,6 +28,8 @@ def cmd_run(cfg) -> int:
     log = logging.getLogger("wardwire.run")
     while not stop.is_set():
         try:
+            if sync.is_replica():
+                sync.pull(cfg)
             control.mark(True)
             try:
                 buildmod.run_build(cfg)

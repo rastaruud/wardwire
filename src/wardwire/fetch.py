@@ -1,4 +1,4 @@
-"""Feeds herunterladen (mit ETag/Last-Modified) und lokal zwischenspeichern."""
+"""Download feeds (with ETag/Last-Modified) and cache them locally."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ from .config import Config, Feed
 
 @dataclass
 class Download:
-    data: bytes | None = None        # neuer Inhalt (None bei 304 oder Fehler)
+    data: bytes | None = None        # new content (None on 304 or error)
     not_modified: bool = False
     error: str | None = None
     etag: str | None = None
@@ -57,7 +57,7 @@ def download(cfg: Config, feed: Feed) -> Download:
         with urllib.request.urlopen(req, timeout=cfg.download_timeout) as r:
             data = r.read(limit + 1)
             if len(data) > limit:
-                return Download(error=f"Antwort größer als {cfg.max_download_mb} MB")
+                return Download(error=f"Response larger than {cfg.max_download_mb} MB")
             return Download(
                 data=data,
                 etag=r.headers.get("ETag"),
@@ -67,5 +67,5 @@ def download(cfg: Config, feed: Feed) -> Download:
         if e.code == 304:
             return Download(not_modified=True)
         return Download(error=f"HTTP {e.code}")
-    except Exception as e:  # Netzwerkfehler, Timeout, TLS usw.
+    except Exception as e:  # network error, timeout, TLS etc.
         return Download(error=f"{type(e).__name__}: {e}")

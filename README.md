@@ -1,166 +1,240 @@
 # wardwire
 
-Sammelt öffentliche Blocklisten, bewertet sie, und liefert sie an Pi-hole (Domains) und optional an UniFi (IPs).
-Dazu ein Dashboard mit Weltkarte, Lookup, Feed-Überlappung und Auslieferungsstatus. Nur für das LAN gedacht.
+Collects public blocklists, scores them, and serves them to Pi-hole (domains) and optionally to UniFi (IPs).
+Comes with a dashboard (world map, look-up, feed overlap, delivery status) behind a login with MFA and passkeys.
+Intended for the LAN only.
 
-## Was läuft
+## What runs
 
-Ein einziger Container (`wardwire`): Ein Prozess baut alle `interval_hours` (Standard 6 Std.) die Listen neu und bedient gleichzeitig den Webserver auf Port 8080.
-Ohne eigene Konfiguration gelten die im Image mitgelieferten Standard-Feeds aus `config/feeds.yaml`.
+One container (`wardwire`): a single process rebuilds all lists every `interval_hours` (default 6 h) and serves the web UI on port 8080 at the same time.
+Without your own configuration the default feeds from `config/feeds.yaml`, bundled in the image, apply.
 
-## Variablen für den Stack (Portainer > Stack > Environment variables)
+What needs a login and what does not:
 
-Alles hat einen Standardwert. **Pflicht ist keine Variable**, der Stack läuft auch ohne jede Eingabe.
-Du setzt Werte in Portainer, nicht in der YAML-Datei.
+| Path | Login |
+|---|---|
+| `/lists/*.txt` (Pi-hole, UniFi), `/healthz`, `/static/*` | no (Pi-hole cannot log in; the lists only contain public feed data) |
+| `/`, `/account`, `/data.json`, `/api/lookup` | yes |
 
-| Variable | Standard | Wofür |
+## Variables for the stack (Portainer > Stack > Environment variables)
+
+Everything has a default. **No variable is mandatory**; the stack runs without any input.
+Set values in Portainer, not in the YAML file.
+
+| Variable | Default | Purpose |
 |---|---|---|
-| `GHCR_OWNER` | `rastaruud` | GitHub-Name im Image-Pfad `ghcr.io/<name>/wardwire` (klein geschrieben) |
-| `WEB_PORT` | `8078` | Port auf docker01 für Dashboard und Listen |
-| `TZ` | `Europe/Berlin` | Zeitzone für Logs. Intern UTC, das Dashboard nutzt die Browser-Zeitzone |
-| `LOG_LEVEL` | `INFO` | `DEBUG` für mehr Details |
-| `SMTP_HOST` | `10.0.0.104` | Mailserver für Meldungen bei Feed-Problemen (ohne Login, ohne TLS); `-` = aus |
-| `SMTP_PORT` | `25` | Port des Mailservers |
-| `MAIL_FROM` | `hostmaster@jaekle.ch` | Absender |
-| `MAIL_TO` | `yves@jaekle.ch` | Empfänger, mehrere mit Komma |
-| `UNIFI_URL` | leer (UniFi aus) | z. B. `https://10.0.0.1`. Erst wenn gesetzt, läuft der UniFi-Abgleich |
-| `UNIFI_USER` / `UNIFI_PASS` | leer | lokaler UniFi-Benutzer mit minimalen Rechten (nötig, sobald `UNIFI_URL` gesetzt ist) |
-| `UNIFI_SITE` | `default` | UniFi-Site |
-| `UNIFI_GROUP` | `wardwire` | Name der IPv4-Adressgruppe in UniFi |
-| `UNIFI_DRY_RUN` | `true` | Trockenlauf. Erst auf `false`, wenn das Ergebnis passt |
-| `UNIFI_VERIFY_TLS` | `true` | bei selbstsigniertem Zertifikat `false` oder Pfad zu einer CA-Datei |
+| `GHCR_OWNER` | `rastaruud` | GitHub name in the image path `ghcr.io/<name>/wardwire` (lower case) |
+| `WEB_PORT` | `8078` | port on docker01 for dashboard and lists |
+| `TZ` | `Europe/Berlin` | time zone of the log time stamps. Everything else is UTC, the dashboard uses the browser time zone |
+| `LOG_LEVEL` | `INFO` | `DEBUG` for more detail |
+| `PUBLIC_URL` | empty | HTTPS address of the dashboard, e.g. `https://wardwire.jaekle.ch`. Needed for passkeys behind a reverse proxy (see "Login") |
+| `REQUIRE_MFA` | `true` | `true` = a second factor (authenticator app or passkey) is mandatory |
+| `RDAP_URL` | `https://rdap.org` | source of registrar data for the look-up; `-` = off (see "Look-up") |
+| `SMTP_HOST` | `10.0.0.104` | mail server for feed-problem alerts (no login, no TLS); `-` = off |
+| `SMTP_PORT` | `25` | port of the mail server |
+| `MAIL_FROM` | `hostmaster@jaekle.ch` | sender |
+| `MAIL_TO` | `yves@jaekle.ch` | recipient, several separated by commas |
+| `UNIFI_URL` | empty (UniFi off) | e.g. `https://10.0.0.1`. The UniFi sync only runs when this is set |
+| `UNIFI_USER` / `UNIFI_PASS` | empty | local UniFi user with minimal rights (required as soon as `UNIFI_URL` is set) |
+| `UNIFI_SITE` | `default` | UniFi site |
+| `UNIFI_GROUP` | `wardwire` | name of the IPv4 address group in UniFi |
+| `UNIFI_DRY_RUN` | `true` | dry run. Switch to `false` only when the result looks right |
+| `UNIFI_VERIFY_TLS` | `true` | `false` for a self-signed certificate, or a path to a CA file |
 
-Hinweis: Portainer reicht die Werte als Container-Umgebung durch, ein `docker inspect` zeigt sie also. Das ist für ein LAN meist okay,
-verwende das UniFi-Passwort aber nirgends sonst.
+Note: Portainer passes the values on as container environment, so `docker inspect` shows them. That is usually fine on a LAN,
+but do not reuse the UniFi password anywhere else.
 
-## Erst-Push vorbereiten (Mac)
+## Login
 
-Voraussetzungen: `git`, `gh`, `jq` (`brew install gh jq`) und `gh auth login` (wähle HTTPS oder SSH, bei HTTPS danach `gh auth setup-git`).
+### First start
 
-1. **Repo klonen.** Das Repo ist `https://github.com/rastaruud/wardwire`:
+1. Start the stack and read the log: `docker logs wardwire` shows `FIRST START ... Setup code: xxxx-xxxx-xxxx`.
+2. Open the dashboard. It redirects to `/setup`. Enter the setup code, a user name and a password (12 characters or more).
+3. Sign in. Because `REQUIRE_MFA` is on, you land on the account page and must add a second factor before the dashboard opens:
+   - **Authenticator app (TOTP):** scan the QR code, type the 6-digit code. Works over plain HTTP.
+   - **Passkey:** Touch ID, Windows Hello, a phone or a security key. Needs HTTPS (see below).
+
+### Signing in later
+
+- Password, then the second factor (code or passkey), or
+- **passkey alone:** one tap/touch. A passkey always requires user verification (biometrics or PIN), so it counts as both factors.
+
+### Passkeys need HTTPS
+
+Browsers only offer passkeys on `https://` pages (or `localhost`), and a passkey is bound to the host name, not to an IP address.
+So on `http://docker01:8078` the passkey buttons stay hidden and the account page tells you why. Setup:
+
+1. Publish wardwire through a TLS reverse proxy you already run (Traefik, Caddy, Nginx Proxy Manager, ...) under a host name, e.g. `https://wardwire.jaekle.ch`.
+   The proxy should pass the `Host` header and ideally `X-Forwarded-Proto: https`.
+2. Set `PUBLIC_URL=https://wardwire.jaekle.ch` in Portainer. **Choose it once and keep it:** passkeys registered for a host name stop working if it changes.
+3. Pi-hole keeps using the plain `http://<docker01-IP>:8078/lists/...` addresses; they do not need the proxy.
+
+Without `PUBLIC_URL`, wardwire derives the address from the request headers, which also works but is less strict.
+
+### Lost your second factor, or forgot the password?
+
+```bash
+docker exec -it wardwire python -m wardwire passwd <user>                # new password
+docker exec -it wardwire python -m wardwire passwd <user> --reset-mfa    # also removes the authenticator app and all passkeys
+```
+This ends all sessions. The next sign-in asks for a new second factor again.
+
+### What it does and does not do
+
+- Passwords are stored as scrypt hashes. Sessions are random tokens (12 h), kept as hashes in the database, in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` when the request came over HTTPS).
+- Failed logins are rate-limited per client address and per user name (8 failures, then 15 minutes pause).
+- State-changing requests must be JSON and, if the browser sends an `Origin`, it must match the host (CSRF protection). Responses carry a strict Content-Security-Policy.
+- The authenticator-app secret is stored in `/data/state/auth.db` (mode 600) in clear text, because the server needs it to check codes. Treat that volume accordingly, and include it in backups only if you trust the backup.
+- Behind a reverse proxy the rate limit sees the proxy's address for the "per address" counter; the per-user counter still applies.
+- There is one admin user created through `/setup`. More users can be added with the `passwd` command; the dashboard has no user management page.
+
+## Look-up
+
+Enter an IP or a domain on the dashboard. The result has two parts:
+
+1. **Blocklist check** (from the last build): which feeds list it, the score, the category, whether it is allowlisted or below `min_score`.
+2. **Live data:**
+   - **IP:** reverse DNS name(s), the registrar and dates of the host name's registered domain, and the network owner (name, organisation, country, range).
+   - **Domain:** the IPv4/IPv6 addresses (each one also checked against the IP blocklist, with country and network), the registrar, registration and expiry dates, status and name servers.
+   - **CIDR ranges** (e.g. `8.8.8.0/24`) only get the blocklist check.
+
+Good to know:
+
+- DNS uses the container's resolver. If that is your Pi-hole, a blocked domain resolves to `0.0.0.0`; wardwire reports this as "blocked by your own DNS filter" instead of showing an address.
+- Registrar data comes from **RDAP** via `RDAP_URL` (default `https://rdap.org`, which redirects to the registry's own RDAP server). The queried name leaves your network. Set `RDAP_URL=-` to keep every query inside the LAN; registrar data is then not shown.
+- Not every registry publishes the registrar. Some registries (for example country-code domains) only return the registry itself or nothing; the result then says "not published by the registry".
+- Private addresses only get the reverse-DNS lookup. Results are cached for one hour, temporary failures are not.
+
+## Prepare the first push (Mac)
+
+Prerequisites: `git`, `gh`, `jq` (`brew install gh jq`) and `gh auth login` (choose HTTPS or SSH; with HTTPS run `gh auth setup-git` afterwards).
+Pushing the workflow file needs the `workflow` permission; if GitHub rejects the push for that reason run `gh auth refresh -s workflow`.
+
+1. **Clone the repo** `https://github.com/rastaruud/wardwire`:
    ```bash
-   git clone https://github.com/rastaruud/wardwire.git ~/wardwire-git     # oder SSH: git@github.com:rastaruud/wardwire.git
+   git clone https://github.com/rastaruud/wardwire.git ~/wardwire-git     # or SSH: git@github.com:rastaruud/wardwire.git
    cd ~/wardwire-git
-   git branch --show-current       # muss "main" ausgeben
+   git branch --show-current       # must print "main"
    ```
-   Ist das Repo noch leer und es erscheint nichts oder ein anderer Name: `git checkout -b main`.
-   Prüfe außerdem `git config user.name` und `git config user.email` (sonst setzen).
-2. **Skript installieren:**
+   If the repo is still empty and the branch is missing or has another name: `git checkout -b main`.
+   Also check `git config user.name` and `git config user.email`.
+2. **Install the script:**
    ```bash
    mkdir -p ~/bin && cp ~/Downloads/ww-push.sh ~/bin/ && chmod +x ~/bin/ww-push.sh
    ```
-   Falls `~/bin` nicht im PATH ist: `export PATH="$HOME/bin:$PATH"` in `~/.zshrc`.
-3. **Portainer-Zugang für das Deploy** (nur nötig, wenn das Skript auch den Stack neu ausrollen soll):
+   If `~/bin` is not in your PATH add `export PATH="$HOME/bin:$PATH"` to `~/.zshrc`. Run it with `bash`, not `sh`.
+3. **Portainer access for the deploy** (only needed if the script should also redeploy the stack):
    ```bash
    printf 'PORTAINER_URL=https://portainer.example.com:9443\n' > ~/.ww-push.env && chmod 600 ~/.ww-push.env
-   security add-generic-password -a "$USER" -s wardwire-portainer -w      # fragt den API-Schlüssel ab, landet im Schlüsselbund
+   security add-generic-password -a "$USER" -s wardwire-portainer -w      # prompts for the API key and stores it in the Keychain
    ```
-   Den Schlüssel erzeugst du in Portainer unter *My account > Access tokens*. Bei selbstsigniertem TLS zusätzlich `PORTAINER_INSECURE=1` in die Env-Datei.
-   Ohne Schlüssel läuft das Skript mit `WW_SKIP_DEPLOY=1` (nur pushen), dann in Portainer von Hand neu deployen.
-4. **Erste Version pushen, noch ohne Deploy.** `wardwire-step1.zip` liegt in `~/Downloads`:
+   Create the key in Portainer under *My account > Access tokens*. With a self-signed certificate also put `PORTAINER_INSECURE=1` in the env file.
+   Without a key, run the script with `WW_SKIP_DEPLOY=1` (push only) and redeploy by hand in Portainer.
+4. **Push the version, without deploy at first.** Put `wardwire-step*.zip` into `~/Downloads`:
    ```bash
-   WW_SKIP_DEPLOY=1 ww-push.sh
+   WW_SKIP_DEPLOY=1 bash ~/bin/ww-push.sh
    ```
-   Das Skript ersetzt den Inhalt des Klons (alles außer `.git`), committet mit dem Text aus der ZIP und pusht `main`.
-   **Achtung:** Dateien, die nur auf GitHub liegen (z. B. eine dort angelegte `LICENSE`), werden dabei entfernt. Sie müssen in der ZIP enthalten sein.
-5. Auf GitHub unter *Actions* abwarten, bis `build` grün ist (Tests, dann Image für amd64 und arm64).
-6. **Paket freigeben:** GitHub > Profil > *Packages* > `wardwire` > *Package settings* > Sichtbarkeit **Public** (einfachste Variante, das Image enthält nur Code und öffentliche Feed-Adressen).
-   Alternativ in Portainer unter *Registries* `ghcr.io` mit einem Token (`read:packages`) hinterlegen.
-7. **Stack anlegen:** Portainer > *Stacks* > *Add stack*, Name **`wardwire`** (das Skript sucht diesen Namen), *Web editor*, Inhalt von `portainer-stack.yml` einfügen, optional Variablen setzen > *Deploy*.
+   The script replaces the contents of the clone (everything except `.git`), commits with the text from the ZIP and pushes `main`.
+   **Careful:** files that exist only on GitHub (for example a `LICENSE` created there) are removed. They have to be part of the ZIP.
+5. On GitHub under *Actions* wait until `build` is green (tests, then the image for amd64 and arm64).
+6. **Make the package public:** GitHub > profile > *Packages* > `wardwire` > *Package settings* > visibility **Public** (simplest; the image contains only code and public feed addresses).
+   Alternatively add `ghcr.io` under *Registries* in Portainer with a token (`read:packages`).
+7. **Create the stack:** Portainer > *Stacks* > *Add stack*, name **`wardwire`** (the script looks for this name), *Web editor*, paste the contents of `portainer-stack.yml`, optionally set variables > *Deploy*.
 
-**Danach bei jeder neuen Version:** ZIP von Claude in `~/Downloads` legen und `ww-push.sh` ausführen. Das Skript
+**Afterwards, for every new version:** put the ZIP into `~/Downloads` and run `ww-push.sh`. The script
 
-1. nimmt die neueste `wardwire-step*.zip`, ersetzt den Inhalt deines Klons, committet mit dem Text aus `COMMIT_MSG.txt` und pusht `main`,
-2. wartet auf die GitHub-Actions-Läufe dieses Commits,
-3. löst in Portainer ein Redeploy mit frischem Image aus (Web-Editor- und Git-Stacks werden erkannt) und wartet, bis der Container `running` und `healthy` ist.
+1. takes the newest `wardwire-step*.zip`, replaces the contents of your clone, commits with the text from `COMMIT_MSG.txt` and pushes `main`,
+2. waits for the GitHub Actions runs of that commit,
+3. triggers a Portainer redeploy with a fresh image (web-editor and git stacks are detected) and waits until the container is `running` and `healthy`.
 
-Fehlt der Portainer-Zugang, wird nur gepusht. Weitere Schalter stehen im Kopf des Skripts (`WW_SKIP_DEPLOY`, `WW_SKIP_BUILD_WAIT`, `PORTAINER_STACK`, `PORTAINER_INSECURE`, …).
-Dependabot (`.github/dependabot.yml`) schlägt monatlich neue Versionen der Actions, des Basisimages und der Python-Pakete als Pull Requests vor.
+Without Portainer access it only pushes. More switches are listed at the top of the script (`WW_SKIP_DEPLOY`, `WW_SKIP_BUILD_WAIT`, `PORTAINER_STACK`, `PORTAINER_INSECURE`, ...).
+Dependabot (`.github/dependabot.yml`) proposes monthly updates of the actions, the base image and the Python packages as pull requests.
 
-### Ohne GitHub (nur docker01)
+### Without GitHub (docker01 only)
 
 ```bash
 docker build -t wardwire:latest .
 ```
-In `portainer-stack.yml` dann `image: wardwire:latest` eintragen und `pull_policy: never` ergänzen. Nach Änderungen neu bauen und den Stack in Portainer neu deployen.
-Auf der Kommandozeile geht auch `docker compose up -d --build` (`docker-compose.yml`).
+Then set `image: wardwire:latest` in `portainer-stack.yml` and add `pull_policy: never`. After changes rebuild and redeploy the stack in Portainer.
+On the command line `docker compose up -d --build` works too (`docker-compose.yml`).
 
-## Eigene Feeds und Allowlist
+## Own feeds and allowlist
 
-Die Standardwerte sind im Image. Zum Anpassen:
+The defaults are inside the image. To customise them:
 
 ```bash
 mkdir -p /opt/wardwire/config && cd /opt/wardwire/config
 docker run --rm ghcr.io/rastaruud/wardwire:latest cat /app/config/feeds.yaml > feeds.yaml
 docker run --rm ghcr.io/rastaruud/wardwire:latest cat /app/config/allowlist.txt > allowlist.txt
 ```
-Dann in der Stack-Datei die Zeile `- /opt/wardwire/config:/config:ro` einkommentieren und den Stack neu deployen.
-Jede Datei im Ordner überschreibt die gleichnamige Standarddatei. Nach Änderungen den Container neu starten, die Konfiguration wird beim Start gelesen.
-Welche Feed-URLs von docker01 aus erreichbar sind, zeigt `docker exec wardwire python -m wardwire check`.
+Then uncomment the line `- /opt/wardwire/config:/config:ro` in the stack file and redeploy.
+Each file in the folder overrides the default file of the same name. Restart the container after changes; the configuration is read at start.
+`docker exec wardwire python -m wardwire check` shows which feed URLs are reachable from docker01.
 
-## Pi-hole umstellen
+## Switch Pi-hole over
 
-Es entsteht pro Kategorie eine Datei. Trage in Pi-hole (**Lists**) die URLs ein, die du aktiv haben willst (Port wie `WEB_PORT`, hier 8078):
+One file per category is produced. In Pi-hole (**Lists**) add the URLs you want active (port as `WEB_PORT`, here 8078):
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `http://<docker01-IP>:8078/lists/domains-security.txt` | Malware, Phishing, Threat Intelligence |
-| `http://<docker01-IP>:8078/lists/domains-ads.txt` | Werbung und Tracking |
-| `http://<docker01-IP>:8078/lists/domains-bypass.txt` | DoH/VPN/Proxy-Umgehung |
-| `http://<docker01-IP>:8078/lists/domains-adult.txt` | Erwachseneninhalte (z. B. nur einer Gruppe zuweisen) |
-| `http://<docker01-IP>:8078/lists/domains-smarttv.txt` | Smart-TV-Telemetrie (z. B. nur Fernseher-Gruppe) |
+| `http://<docker01-IP>:8078/lists/domains-security.txt` | malware, phishing, threat intelligence |
+| `http://<docker01-IP>:8078/lists/domains-ads.txt` | ads and tracking |
+| `http://<docker01-IP>:8078/lists/domains-bypass.txt` | DoH/VPN/proxy bypass |
+| `http://<docker01-IP>:8078/lists/domains-adult.txt` | adult content (e.g. assign to one group only) |
+| `http://<docker01-IP>:8078/lists/domains-smarttv.txt` | smart-TV telemetry (e.g. TV group only) |
 
-Empfohlenes Vorgehen: neue Listen zusätzlich eintragen, Gravity updaten, im Dashboard unter „Auslieferung" prüfen, dass beide Pi-holes abholen,
-und erst dann die alten Einzel-Adlists entfernen. Mit `nebula-sync` wird die Adlist-Konfiguration vom Primary zum Replica übertragen; du musst
-die URLs also nur auf einem Pi-hole ändern (bitte bei dir prüfen, was genau synchronisiert wird).
+Recommended approach: add the new lists in addition, update gravity, check under "Delivery" on the dashboard that both Pi-holes fetch them,
+and only then remove the old individual adlists. With `nebula-sync` the adlist configuration is copied from the primary to the replica, so you
+only need to change the URLs on one Pi-hole (please check what exactly your setup syncs).
 
-Hinweise:
-- `domains-security.txt` enthält mit Hagezi TIF (Variante `tif.txt`) knapp eine Million Domains. Wenn dir das zu viel ist, nimm in `feeds.yaml` die kleinere Variante `tif.medium.txt`.
-- Das Dashboard zeigt dir in der Überlappungsmatrix, welche Feeds fast vollständig in anderen stecken (in meinem Test z. B. `hagezi-fake` fast komplett in `hagezi-tif` und `hagezi-pro`). Solche Feeds kannst du streichen.
-- Fällt der Container aus, behalten die Pi-holes ihre zuletzt geladene Gravity-Datenbank. DNS läuft weiter, die Listen werden nur nicht aktualisiert.
-- Der Container braucht mit den Standard-Feeds rund 650 MB RAM (gemessen in meinem Test). Plane für den LXC mindestens 1 GB ein.
+Notes:
+- `domains-security.txt` contains almost a million domains with Hagezi TIF (the `tif.txt` variant). If that is too much, use the smaller `tif.medium.txt` in `feeds.yaml`.
+- The overlap matrix on the dashboard shows which feeds are almost entirely contained in others (in my test `hagezi-fake` was almost completely inside `hagezi-tif` and `hagezi-pro`). You can drop such feeds.
+- If the container goes down, the Pi-holes keep their last loaded gravity database. DNS keeps working, the lists are just not updated.
+- With the default feeds the container needs about 650 MB RAM (measured in my test). Plan at least 1 GB for the LXC.
 
-## Funktionen im Überblick
+## Features at a glance
 
-- **Scoring:** Score = Summe der Feed-Gewichte (`weight`). `min_score` je Kategorie filtert schwach bestätigte Einträge.
-- **Allowlist:** `allowlist.txt` (Domains inkl. Subdomains, IPs/CIDR) plus Allow-Feeds. Private und nicht öffentliche IP-Bereiche werden nie gesperrt.
-- **Schutz vor kaputten Feeds:** Fehler oder auffällig kleine Antworten (unter 50 % der letzten Größe) werden verworfen, der letzte gute Stand aus dem Cache wird genutzt. Zusätzlich bleibt eine Liste unverändert, wenn sie um mehr als die Hälfte schrumpfen würde.
-- **Änderungsbericht:** pro Build neu/entfernt je Liste im Dashboard.
-- **Zeiten:** Logs und `data.json` sind UTC. Das Dashboard zeigt Zeiten in der Zeitzone deines Browsers (mit Zonenangabe).
+- **Scoring:** score = sum of the feed weights (`weight`). `min_score` per category filters weakly confirmed entries.
+- **Allowlist:** `allowlist.txt` (domains incl. subdomains, IPs/CIDR) plus allow feeds. Private and non-public IP ranges are never blocked.
+- **Protection against broken feeds:** errors or suspiciously small downloads (below 50 % of the last size) are rejected and the last good state from the cache is used. In addition a list stays unchanged if it would shrink by more than half.
+- **Change report:** added/removed entries per list for every build, on the dashboard.
+- **Alerts:** a mail is sent when the set of problems changes (and once more when everything is fine again).
+- **Times:** logs and `data.json` are UTC. The dashboard shows times in your browser's time zone (with the zone).
 
-## Geo-Daten (Karte, Länder, Netze)
+## Geo data (map, countries, networks)
 
-Optional. Der Builder versucht, die kostenlosen DB-IP-Lite-Datenbanken (Country und ASN) in `/data/geo` zu laden. Lizenz CC BY 4.0, der Link
-im Dashboard-Footer erfüllt die Namensnennung. Die Country-URL folgt dem Muster `dbip-country-lite-JJJJ-MM.mmdb.gz`. Das ASN-Muster
-`dbip-asn-lite-JJJJ-MM.mmdb.gz` habe ich nicht verifiziert. Falls der Download scheitert, lege `country.mmdb` und `asn.mmdb` selbst in das Volume
-(`/data/geo`). Ohne Geo-Daten läuft alles andere normal.
+Optional. The builder tries to download the free DB-IP Lite databases (country and ASN) to `/data/geo`. Licence CC BY 4.0; the link
+in the dashboard footer provides the attribution. The country URL follows the pattern `dbip-country-lite-YYYY-MM.mmdb.gz`. The ASN pattern
+`dbip-asn-lite-YYYY-MM.mmdb.gz` is unverified. If the download fails, put `country.mmdb` and `asn.mmdb` into the volume yourself
+(`/data/geo`). Everything else works without geo data.
 
-## UniFi (optional, nicht gegen echte Hardware getestet)
+## UniFi (optional, not tested against real hardware)
 
-UniFi holt keine IP-Liste per URL ab. Üblich ist, per API die Mitglieder einer Firewall-Gruppe zu aktualisieren.
-Das macht `wardwire unifi` mit `ips-unifi.txt` (nur IPv4, begrenzt auf `unifi.max_entries`, höchste Scores zuerst).
+UniFi does not fetch an IP list from a URL. The usual way is to update the members of a firewall group through the API.
+`wardwire unifi` does that with `ips-unifi.txt` (IPv4 only, capped at `unifi.max_entries`, highest scores first).
 
-1. In UniFi: IPv4-Adressgruppe `wardwire` anlegen und eine Firewall-Regel, die Verkehr zu dieser Gruppe blockiert. Beides erledigt das Tool bewusst nicht selbst.
-2. Lokalen UniFi-Benutzer mit minimalen Rechten anlegen.
-3. In Portainer `UNIFI_URL`, `UNIFI_USER`, `UNIFI_PASS` setzen (Tabelle oben). Standard ist ein **Trockenlauf**.
-4. Trockenlauf ansehen: `docker exec wardwire python -m wardwire unifi`. Erst wenn das Ergebnis passt, `UNIFI_DRY_RUN=false` setzen.
-5. Teste zuerst mit kleinem `max_entries`. Welche Größe deine Gruppe verträgt, habe ich nicht prüfen können.
+1. In UniFi: create an IPv4 address group `wardwire` and a firewall rule that blocks traffic to that group. The tool deliberately does neither itself.
+2. Create a local UniFi user with minimal rights.
+3. Set `UNIFI_URL`, `UNIFI_USER`, `UNIFI_PASS` in Portainer (table above). The default is a **dry run**.
+4. Look at the dry run: `docker exec wardwire python -m wardwire unifi`. Only when the result looks right set `UNIFI_DRY_RUN=false`.
+5. Start with a small `max_entries`. I could not check which size your group can take.
 
-Sicherungen: kein Löschen von mehr als der Hälfte der Gruppe auf einmal, falsche Gruppentypen werden abgelehnt.
+Safeguards: it never removes more than half of the group at once, and wrong group types are rejected.
 
-## Zweite Instanz (Raspberry Pi / Synology)?
+## Second instance (Raspberry Pi / Synology)?
 
-Nur sinnvoll, wenn dir das Dashboard wichtig ist. Die Pi-hole-Listen-URLs sind pro Eintrag fest, ein automatischer Wechsel auf eine zweite Instanz ist damit nicht ohne Zusatzaufwand möglich
-(z. B. eine zweite VIP). Das Image gibt es auch für arm64.
+Only worthwhile if the dashboard matters to you. The list URLs in Pi-hole are fixed per entry, so an automatic switch to a second instance is not possible without extra work
+(for example a second VIP). The image is also built for arm64.
 
-## Grenzen
+## Limits
 
-- Pi-hole bekommt nur, was die Feeds nennen (exakte Domains, wie in deinen jetzigen Listen).
-- Die Lookup-Datenbank ist mit den Standard-Feeds rund 110 MB groß.
-- Keine Authentifizierung: nicht ins Internet weiterleiten.
-- Nicht jede Feed-URL ist von mir erreichbar gewesen (siehe `check`). Lizenzen und Nutzungsbedingungen der Feeds bitte selbst prüfen.
+- Pi-hole only gets what the feeds list (exact domains, like in your current lists).
+- The look-up database is about 110 MB with the default feeds.
+- The list files are not protected by the login (Pi-hole cannot sign in). Do not forward the port to the internet.
+- Not every feed URL was reachable for me (see `check`). Please check the licences and terms of the feeds yourself.
 
-## Entwicklung
+## Development
 
 ```bash
 pip install -r requirements.txt pytest

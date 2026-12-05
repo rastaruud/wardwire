@@ -1,4 +1,4 @@
-"""Parser für Blocklisten-Formate (hosts, adblock, einfache Domainlisten, IP-Listen)."""
+"""Parsers for blocklist formats (hosts, adblock, plain domain lists, IP lists)."""
 from __future__ import annotations
 
 import ipaddress
@@ -22,7 +22,7 @@ def clean_domain(token: str) -> str | None:
     if not d or d in SKIP_NAMES:
         return None
     if DOMAIN_RE.match(d):
-        try:  # reine IP-Adressen sind keine Domains
+        try:  # bare IP addresses are not domains
             ipaddress.ip_address(d)
             return None
         except ValueError:
@@ -31,7 +31,7 @@ def clean_domain(token: str) -> str | None:
 
 
 def parse_domains(text: str) -> set[str]:
-    """Erkennt pro Zeile automatisch: hosts-Zeile, ||domain^ (Adblock) oder nackte Domain."""
+    """Detect per line: hosts entry, ||domain^ (adblock) or bare domain."""
     out: set[str] = set()
     for line in text.splitlines():
         line = line.strip()
@@ -74,14 +74,14 @@ def _is_ip(tok: str) -> bool:
 
 
 def canon_net(net) -> str:
-    """Einzel-IPs ohne /32 bzw. /128 darstellen."""
+    """Show single IPs without /32 or /128."""
     if net.prefixlen == net.max_prefixlen:
         return str(net.network_address)
     return str(net)
 
 
 def parse_ips(text: str) -> set[str]:
-    """Erste Spalte jeder Zeile als IP oder CIDR (Spamhaus: '1.2.3.0/24 ; SBL1' wird unterstützt)."""
+    """First column of each line as IP or CIDR (Spamhaus '1.2.3.0/24 ; SBL1' is supported)."""
     out: set[str] = set()
     for line in text.splitlines():
         line = line.strip()

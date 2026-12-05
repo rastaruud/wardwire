@@ -1,3 +1,3 @@
-"""wardwire: Blocklisten sammeln, bewerten und ausliefern (Pi-hole, UniFi)."""
+"""wardwire: collect, score and serve blocklists (Pi-hole, UniFi)."""
 
 __version__ = "0.1.0"

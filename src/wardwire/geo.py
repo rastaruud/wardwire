@@ -1,6 +1,6 @@
-"""Optionale Geo-/ASN-Anreicherung mit DB-IP Lite (CC BY 4.0, Namensnennung nötig).
+"""Optional geo/ASN enrichment with DB-IP Lite (CC BY 4.0, attribution required).
 
-Die .mmdb-Dateien liegen in <data>/geo/. Fehlen sie, laufen alle Funktionen ohne Geodaten weiter.
+The .mmdb files live in <data>/geo/. If they are missing, everything keeps working without geo data.
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def _months(n: int = 3):
 
 
 def update_geo(geo_dir: Path, ua: str, max_age_days: int = 25) -> dict[str, str]:
-    """Lädt fehlende oder alte Datenbanken. Fehler sind nicht fatal. Gibt Status je Art zurück."""
+    """Download missing or old databases. Errors are not fatal. Returns the status per kind."""
     geo_dir.mkdir(parents=True, exist_ok=True)
     status: dict[str, str] = {}
     for kind, prefix in KINDS.items():
@@ -39,7 +39,7 @@ def update_geo(geo_dir: Path, ua: str, max_age_days: int = 25) -> dict[str, str]
         if target.exists():
             age = dt.datetime.now().timestamp() - target.stat().st_mtime
             if age < max_age_days * 86400:
-                status[kind] = "aktuell"
+                status[kind] = "current"
                 continue
         ok = False
         for ym in _months():
@@ -50,13 +50,13 @@ def update_geo(geo_dir: Path, ua: str, max_age_days: int = 25) -> dict[str, str]
                 with urllib.request.urlopen(req, timeout=120) as r, gzip.GzipFile(fileobj=r) as gz, open(tmp, "wb") as out:
                     shutil.copyfileobj(gz, out)
                 tmp.replace(target)
-                status[kind] = f"geladen ({ym})"
+                status[kind] = f"downloaded ({ym})"
                 ok = True
                 break
             except Exception as e:
-                log.info("Geo-DB %s nicht ladbar: %s", url, e)
+                log.info("Geo DB %s could not be downloaded: %s", url, e)
         if not ok:
-            status[kind] = "vorhanden (alt)" if target.exists() else "fehlt"
+            status[kind] = "present (old)" if target.exists() else "missing"
     return status
 
 
@@ -72,7 +72,7 @@ class Geo:
         try:
             return maxminddb.open_database(str(path))
         except Exception as e:
-            log.warning("Geo-DB %s unlesbar: %s", path, e)
+            log.warning("Geo DB %s unreadable: %s", path, e)
             return None
 
     @property

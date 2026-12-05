@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,36 +8,38 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand">wardwire <span class="muted">block intel</span></div>
+  <div class="brand">wardwire</div>
   <div id="status" class="chip" role="status"></div>
   <div class="spacer"></div>
   <div id="buildinfo" class="muted small"></div>
-  <button id="theme" class="btn ghost" title="Hell/Dunkel umschalten" aria-label="Farbschema umschalten">◐</button>
+  <a class="btn ghost" href="/account" id="account-link">Account</a>
+  <button id="logout" class="btn ghost" type="button">Sign out</button>
+  <button id="theme" class="btn ghost" title="Switch light/dark" aria-label="Switch colour scheme">◐</button>
 </header>
 
 <main>
-  <section class="kpis" id="kpis" aria-label="Kennzahlen"></section>
+  <section class="kpis" id="kpis" aria-label="Key figures"></section>
 
   <div class="grid two">
     <section class="card" id="mapcard">
-      <h2 id="maptitle">Wo gesperrte IPs gehostet sind</h2>
+      <h2 id="maptitle">Where blocked IPs are hosted</h2>
       <p class="muted small" id="mapsub"></p>
       <div id="map"></div>
       <div class="legend" id="maplegend" aria-hidden="true"></div>
     </section>
     <section class="card">
-      <h2>Länder</h2>
-      <p class="muted small">Gesperrte IP-Einträge nach Land</p>
+      <h2>Countries</h2>
+      <p class="muted small">Blocked IP entries by country</p>
       <div id="countries" class="bars"></div>
     </section>
   </div>
 
   <section class="card" id="lookupcard">
-    <h2>IP oder Domain nachschlagen</h2>
-    <p class="muted small">Prüft den letzten Build: welche Feeds nennen den Eintrag, mit welchem Score, in welcher Kategorie.</p>
+    <h2>Look up an IP or domain</h2>
+    <p class="muted small">Blocklist check against the last build (which feeds list it, score, category) plus live DNS and registrar data.</p>
     <form id="lookupform" class="lookup" autocomplete="off">
-      <input id="q" type="text" inputmode="url" spellcheck="false" placeholder="z. B. 1.2.3.4, 8.8.8.0/24 oder tracker.example.com" aria-label="IP oder Domain">
-      <button class="btn" type="submit">Nachschlagen</button>
+      <input id="q" type="text" inputmode="url" spellcheck="false" placeholder="e.g. 1.2.3.4, 8.8.8.0/24 or tracker.example.com" aria-label="IP or domain">
+      <button class="btn" type="submit">Look up</button>
     </form>
     <div id="examples" class="small muted"></div>
     <div id="lookupresult" aria-live="polite"></div>
@@ -45,17 +47,17 @@
 
   <div class="grid three">
     <section class="card">
-      <h2>Bestätigung durch mehrere Feeds</h2>
-      <p class="muted small">Wie viele Feeds nennen denselben Eintrag. Mehr Feeds, mehr Sicherheit.</p>
+      <h2>Confirmed by multiple feeds</h2>
+      <p class="muted small">How many feeds list the same entry. More feeds, more confidence.</p>
       <div id="corro"></div>
     </section>
     <section class="card wide2">
       <div class="row between">
         <div>
-          <h2>Feed-Überlappung</h2>
-          <p class="muted small">Anteil der Einträge der Zeile, die auch in der Spalte stehen (in %). Hohe Werte zeigen Doppelungen.</p>
+          <h2>Feed overlap</h2>
+          <p class="muted small">Share of the row feed's entries that are also in the column feed (%). High values mean duplicates.</p>
         </div>
-        <div class="seg" role="group" aria-label="Art wählen">
+        <div class="seg" role="group" aria-label="Choose type">
           <button id="ov-domain" aria-pressed="true">Domains</button>
           <button id="ov-ip" aria-pressed="false">IPs</button>
         </div>
@@ -66,32 +68,32 @@
 
   <div class="grid two">
     <section class="card">
-      <h2>Hosting-Netze</h2>
-      <p class="muted small">Autonome Systeme mit den meisten gesperrten IP-Einträgen</p>
+      <h2>Hosting networks</h2>
+      <p class="muted small">Autonomous systems with the most blocked IP entries</p>
       <div id="asns" class="bars"></div>
     </section>
     <section class="card">
-      <h2>Top-Level-Domains</h2>
-      <p class="muted small">Wo die gesperrten Domains registriert sind</p>
+      <h2>Top-level domains</h2>
+      <p class="muted small">Where the blocked domains are registered</p>
       <div id="tlds" class="bars"></div>
     </section>
   </div>
 
   <section class="card">
     <h2>Feeds</h2>
-    <p class="muted small">Quelle, Gewicht im Score und Größe über die letzten Builds</p>
+    <p class="muted small">Source, score weight and size over the last builds</p>
     <div class="scroll"><table id="feeds"></table></div>
   </section>
 
   <div class="grid two">
     <section class="card">
-      <h2>Auslieferung</h2>
-      <p class="muted small">Listen, die Pi-hole und UniFi abholen, und wann sie zuletzt geholt wurden</p>
+      <h2>Delivery</h2>
+      <p class="muted small">Lists that Pi-hole and UniFi fetch, and when they were last fetched</p>
       <div id="delivery"></div>
     </section>
     <section class="card">
-      <h2>Änderungen seit dem letzten Build</h2>
-      <p class="muted small">Neu hinzugekommene und entfernte Einträge je Liste</p>
+      <h2>Changes since the last build</h2>
+      <p class="muted small">Entries added and removed per list</p>
       <div id="changes"></div>
     </section>
   </div>
@@ -99,7 +101,7 @@
 
 <footer class="small muted">
   <span id="geoattr"></span>
-  <span>wardwire – nur für das LAN gedacht.</span>
+  <span>wardwire - intended for the LAN only.</span>
 </footer>
 <div id="tip" role="tooltip" hidden></div>
 

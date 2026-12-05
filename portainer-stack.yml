@@ -1,39 +1,45 @@
-# Für Portainer: Stacks > Add stack > Name "wardwire" > Web editor > einfügen > Deploy the stack.
-# Das Image baut GitHub Actions bei jedem Push nach ghcr.io (siehe README).
+# For Portainer: Stacks > Add stack > Name "wardwire" > Web editor > paste > Deploy the stack.
+# GitHub Actions builds the image on every push to ghcr.io (see README).
 #
-# Alles Veränderliche steuerst du in Portainer unter "Environment variables" (Stack-Seite), nicht in dieser Datei.
-# Ohne eine einzige Variable läuft der Stack mit den Standardwerten nach dem ":-".
-# Variablen, die du setzen kannst: GHCR_OWNER, WEB_PORT, TZ, LOG_LEVEL, SMTP_HOST, SMTP_PORT,
-#                                  MAIL_FROM, MAIL_TO,
-#                                  UNIFI_URL, UNIFI_USER, UNIFI_PASS, UNIFI_SITE, UNIFI_GROUP,
-#                                  UNIFI_DRY_RUN, UNIFI_VERIFY_TLS
+# Everything adjustable is set in Portainer under "Environment variables" (stack page), not in this file.
+# Without a single variable the stack runs with the defaults after the ":-".
+# Variables you can set: GHCR_OWNER, WEB_PORT, TZ, LOG_LEVEL, PUBLIC_URL, REQUIRE_MFA, RDAP_URL,
+#                        SMTP_HOST, SMTP_PORT, MAIL_FROM, MAIL_TO,
+#                        UNIFI_URL, UNIFI_USER, UNIFI_PASS, UNIFI_SITE, UNIFI_GROUP,
+#                        UNIFI_DRY_RUN, UNIFI_VERIFY_TLS
 services:
   wardwire:
     image: ghcr.io/${GHCR_OWNER:-rastaruud}/wardwire:latest
     container_name: wardwire
     restart: unless-stopped
     ports:
-      - "${WEB_PORT:-8078}:8080"      # Port nach außen; 8077 ist bei dir von quaywatch belegt
+      - "${WEB_PORT:-8078}:8080"      # published port; 8077 is taken by quaywatch on your host
     volumes:
-      - wardwire-data:/data
-      # Eigene Feeds/Allowlist (optional): Ordner auf docker01 anlegen, die zwei Dateien hineinkopieren (siehe README)
+      - wardwire-data:/data           # lists, cache, lookup DB and the login database (auth.db)
+      # Own feeds/allowlist (optional): create a folder on docker01 and copy the two files into it (see README)
       # - /opt/wardwire/config:/config:ro
     environment:
-      TZ: ${TZ:-Europe/Berlin}        # wirkt auf Logs; intern rechnet alles in UTC, das Dashboard nutzt die Browser-Zeitzone
+      TZ: ${TZ:-Europe/Berlin}        # affects log time stamps only; everything else runs in UTC, the dashboard uses the browser time zone
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      # Benachrichtigung bei Feed-Problemen per Mail (SMTP ohne Login); SMTP_HOST auf - setzen = aus
+      # Dashboard login. Passkeys need HTTPS: put the dashboard behind a TLS reverse proxy and enter its address here
+      # (e.g. https://wardwire.jaekle.ch). Passkeys are bound to this host name, so choose it once and keep it.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      REQUIRE_MFA: ${REQUIRE_MFA:-true}   # true = a second factor (authenticator app or passkey) is mandatory
+      # Registration data (registrar, dates) for the look-up comes from RDAP. Set to - to keep all queries inside the LAN.
+      RDAP_URL: ${RDAP_URL:-https://rdap.org}
+      # Mail on feed problems (SMTP without login); set SMTP_HOST to - to turn it off
       SMTP_HOST: ${SMTP_HOST:-10.0.0.104}
       SMTP_PORT: ${SMTP_PORT:-25}
       MAIL_FROM: ${MAIL_FROM:-hostmaster@jaekle.ch}
       MAIL_TO: ${MAIL_TO:-yves@jaekle.ch}
-      # UniFi-Abgleich; leere UNIFI_URL = aus. Standard ist ein Trockenlauf (siehe README)
+      # UniFi sync; empty UNIFI_URL = off. The default is a dry run (see README)
       UNIFI_URL: ${UNIFI_URL:-}
       UNIFI_USER: ${UNIFI_USER:-}
       UNIFI_PASS: ${UNIFI_PASS:-}
       UNIFI_SITE: ${UNIFI_SITE:-default}
       UNIFI_GROUP: ${UNIFI_GROUP:-wardwire}
       UNIFI_DRY_RUN: ${UNIFI_DRY_RUN:-true}
-      UNIFI_VERIFY_TLS: ${UNIFI_VERIFY_TLS:-true}   # UniFi nutzt meist ein selbstsigniertes Zertifikat: false oder Pfad zu einer CA-Datei
+      UNIFI_VERIFY_TLS: ${UNIFI_VERIFY_TLS:-true}   # UniFi usually has a self-signed certificate: false or a path to a CA file
 
 volumes:
   wardwire-data:

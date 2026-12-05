@@ -1,7 +1,8 @@
-"""Lookup in der von build.py erzeugten SQLite-Datenbank (Domain oder IP/CIDR)."""
+"""Lookup in the SQLite database written by build.py (domain or IP/CIDR)."""
 from __future__ import annotations
 
 import ipaddress
+import re
 import sqlite3
 import threading
 from pathlib import Path
@@ -62,15 +63,19 @@ class Lookup:
 
     def query(self, raw: str) -> dict:
         if len(raw) > MAX_QUERY_LEN:
-            return {"error": "Eingabe zu lang"}
+            return {"error": "Input too long"}
         q = normalize(raw)
         if not q:
-            return {"error": "Bitte eine IP oder Domain eingeben"}
+            return {"error": "Please enter an IP address or domain"}
         if not self._reload_if_needed():
-            return {"error": "Noch kein Build vorhanden"}
-        return self._ip(q) if _is_net(q) else self._domain(q)
+            return {"error": "No build available yet"}
+        if not _is_net(q):
+            if re.fullmatch(r"[0-9.]+", q) or ":" in q:   # looks like an IP but is not a valid one
+                return {"error": f"'{q}' is not a valid IP address"}
+            return self._domain(q)
+        return self._ip(q)
 
-    # -- Domain
+    # -- domain
     def _domain(self, d: str) -> dict:
         parts = d.split(".")
         cands = [".".join(parts[i:]) for i in range(len(parts) - 1)] or [d]

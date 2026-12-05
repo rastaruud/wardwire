@@ -48,7 +48,7 @@ def _no_proxy(monkeypatch):
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    """Fixture-Feeds über lokalen HTTP-Server + passende Config."""
+    """Fixture feeds served by a local HTTP server + matching config."""
     root = tmp_path / "feeds"
     root.mkdir()
     big = "\n".join(f"||ad{i}.tracker.example^" for i in range(300))
@@ -82,7 +82,7 @@ def env(tmp_path, monkeypatch):
             {"name": "allow-cf", "kind": "allow_ip", "url": f"{base}/allow_ip.txt"},
         ],
     }))
-    (cfgdir / "allowlist.txt").write_text("safe.example  # inkl. Subdomains\n45.33.33.0/24\n")
+    (cfgdir / "allowlist.txt").write_text("safe.example  # incl. subdomains\n45.33.33.0/24\n")
     monkeypatch.setenv("WARDWIRE_DATA", str(tmp_path / "data"))
     monkeypatch.setenv("WARDWIRE_WEB", str(Path(__file__).resolve().parents[1] / "web"))
     cfg = load_config(cfgdir)

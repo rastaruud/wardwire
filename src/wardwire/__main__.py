@@ -1,4 +1,4 @@
-"""Kommandozeile: run | build | serve | check | unifi"""
+"""Command line: all | run | build | serve | check | unifi | passwd"""
 from __future__ import annotations
 
 import argparse
@@ -32,60 +32,85 @@ def cmd_run(cfg) -> int:
                 try:
                     unifi.sync(cfg)
                 except Exception as e:
-                    log.error("UniFi-Abgleich fehlgeschlagen: %s", e)
+                    log.error("UniFi sync failed: %s", e)
         except Exception:
-            log.exception("Build fehlgeschlagen, nächster Versuch nach dem Intervall")
+            log.exception("Build failed, will retry after the interval")
         stop.wait(cfg.interval_hours * 3600)
     return 0
 
 
 def cmd_all(cfg) -> int:
-    """Alles in einem Container: Webserver im Hintergrund, Build-Schleife im Hauptthread."""
+    """Everything in one container: web server in the background, build loop in the main thread."""
     from .server import serve
     port = int(os.environ.get("PORT", "8080"))
     threading.Thread(target=serve, args=(cfg,), kwargs={"port": port}, daemon=True, name="web").start()
     return cmd_run(cfg)
 
 
+def cmd_passwd(cfg, user: str | None, reset_mfa: bool) -> int:
+    """Create a user or set a new password - the way back in if you lose your second factor.
+    Docker: docker exec -it wardwire python -m wardwire passwd <user> [--reset-mfa]"""
+    import getpass
+    from .auth import Auth, AuthError
+    if not user:
+        print("usage: python -m wardwire passwd <user> [--reset-mfa]", file=sys.stderr)
+        return 2
+    pw = getpass.getpass("New password: ")
+    if pw != getpass.getpass("Repeat: "):
+        print("Passwords differ.", file=sys.stderr)
+        return 1
+    try:
+        what = Auth(cfg.state_dir / "auth.db").set_password_cli(user, pw, reset_mfa)
+    except AuthError as e:
+        print(e.message, file=sys.stderr)
+        return 1
+    print(f"User {user}: {what}" + (" (second factors removed)" if reset_mfa else ""))
+    return 0
+
+
 def cmd_check(cfg) -> int:
-    """Alle Feeds probeweise laden und Status anzeigen (schreibt keine Listen)."""
+    """Try-download all feeds and show their status (writes no lists)."""
     bad = 0
     for f in cfg.feeds:
         if not f.enabled:
-            print(f"{'-':>7}  {f.name:<28} deaktiviert")
+            print(f"{'-':>7}  {f.name:<28} disabled")
             continue
         dl = fetch.download(cfg, f)
         if dl.error:
             bad += 1
-            print(f"{'FEHLER':>7}  {f.name:<28} {dl.error}  ({f.url})")
+            print(f"{'ERROR':>7}  {f.name:<28} {dl.error}  ({f.url})")
             continue
         text = dl.data.decode("utf-8", errors="replace") if dl.data else (fetch.read_cache(cfg, f) or "")
         n = len(parse_feed(text, f.is_ip))
         if n == 0:
             bad += 1
-        print(f"{n:>7}  {f.name:<28} {'OK' if n else 'KEINE GÜLTIGEN EINTRÄGE'}")
+        print(f"{n:>7}  {f.name:<28} {'OK' if n else 'NO VALID ENTRIES'}")
     return 1 if bad else 0
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="wardwire")
-    p.add_argument("command", choices=["all", "run", "build", "serve", "check", "unifi"],
-                   help="all = Builder + Web in einem Prozess (Standard im Docker-Image)")
-    p.add_argument("--config", help="Ordner mit feeds.yaml (Standard: $WARDWIRE_CONFIG oder /config)")
-    p.add_argument("--apply", action="store_true", help="unifi: wirklich schreiben (sonst Trockenlauf)")
-    p.add_argument("--no-geo", action="store_true", help="build: Geo-Datenbanken nicht aktualisieren")
+    p.add_argument("command", choices=["all", "run", "build", "serve", "check", "unifi", "passwd"],
+                   help="all = builder + web in one process (default in the Docker image); passwd = create a user / set a password")
+    p.add_argument("--config", help="folder with feeds.yaml (default: $WARDWIRE_CONFIG or /config)")
+    p.add_argument("user", nargs="?", help="passwd: user name")
+    p.add_argument("--reset-mfa", action="store_true", help="passwd: also remove the authenticator app and all passkeys")
+    p.add_argument("--apply", action="store_true", help="unifi: really write (default is a dry run)")
+    p.add_argument("--no-geo", action="store_true", help="build: do not update the geo databases")
     a = p.parse_args(argv)
     _setup_logging()
     try:
         cfg = load_config(a.config)
     except ConfigError as e:
-        print(f"Konfigurationsfehler: {e}", file=sys.stderr)
+        print(f"Configuration error: {e}", file=sys.stderr)
         return 2
     cfg.ensure_dirs()
     if a.command == "all":
         return cmd_all(cfg)
     if a.command == "run":
         return cmd_run(cfg)
+    if a.command == "passwd":
+        return cmd_passwd(cfg, a.user, a.reset_mfa)
     if a.command == "build":
         buildmod.run_build(cfg, refresh_geo=not a.no_geo)
         return 0

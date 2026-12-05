@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account - wardwire</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="account">
+<header class="top">
+  <div class="brand">wardwire</div>
+  <div class="spacer"></div>
+  <span id="who" class="muted small"></span>
+  <a id="back" class="btn ghost" href="/">Dashboard</a>
+  <button id="logout" class="btn ghost" type="button">Sign out</button>
+</header>
+<main class="narrow">
+  <div id="msg" class="msg" role="alert" hidden></div>
+  <div id="enroll-banner" class="msg warn" hidden>Add a second factor (authenticator app or passkey) to continue to the dashboard.</div>
+
+  <section class="card" id="sec-totp">
+    <h2>Authenticator app (TOTP)</h2>
+    <p class="muted small" id="totp-state"></p>
+    <div id="totp-setup" hidden>
+      <p class="small">Scan the QR code with your authenticator app, or enter the key by hand. Then type the 6-digit code.</p>
+      <div id="qr" class="qr" aria-label="QR code"></div>
+      <p class="small">Key: <code id="totp-secret"></code></p>
+      <form id="totp-confirm" autocomplete="off" class="inline">
+        <input name="code" type="text" inputmode="numeric" maxlength="7" placeholder="123456" autocomplete="one-time-code" aria-label="Code">
+        <button class="btn" type="submit">Turn on</button>
+      </form>
+    </div>
+    <div id="totp-actions" class="inline"></div>
+  </section>
+
+  <section class="card" id="sec-pk">
+    <h2>Passkeys</h2>
+    <p class="muted small">A passkey (Touch ID, Windows Hello, phone, security key) signs you in without a password and counts as both factors.</p>
+    <p id="pk-note" class="msg warn" hidden></p>
+    <ul id="pk-list" class="plain"></ul>
+    <form id="pk-add" class="inline" autocomplete="off" hidden>
+      <input name="name" type="text" maxlength="60" placeholder="Name, e.g. MacBook" aria-label="Passkey name">
+      <button class="btn" type="submit">Add passkey</button>
+    </form>
+  </section>
+
+  <section class="card" id="sec-pw">
+    <h2>Password</h2>
+    <form id="pw-change" autocomplete="off">
+      <label class="field">Current password<input name="current" type="password" autocomplete="current-password" required></label>
+      <label class="field">New password (12 characters or more)<input name="new" type="password" autocomplete="new-password" minlength="12" required></label>
+      <button class="btn" type="submit">Change password</button>
+    </form>
+    <p class="muted small">Changing the password signs out all other sessions.</p>
+  </section>
+</main>
+<script src="/static/vendor/qrcode.js"></script>
+<script src="/static/auth.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in - wardwire</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="login">
+<main class="auth">
+  <section class="card authbox">
+    <div class="brand">wardwire</div>
+    <div id="msg" class="msg" role="alert" hidden></div>
+
+    <div id="step-pw">
+      <h2>Sign in</h2>
+      <form id="pw" autocomplete="on">
+        <label class="field">Username<input name="username" type="text" autocomplete="username webauthn" required autofocus></label>
+        <label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn wide" type="submit">Sign in</button>
+      </form>
+      <div id="pk-only" hidden>
+        <div class="or"><span>or</span></div>
+        <button id="pk-login" class="btn ghost wide" type="button">Sign in with a passkey</button>
+      </div>
+    </div>
+
+    <div id="step-mfa" hidden>
+      <h2>Second factor</h2>
+      <form id="totp" autocomplete="off">
+        <label class="field">Code from your authenticator app
+          <input name="code" type="text" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code"></label>
+        <button class="btn wide" type="submit">Verify</button>
+      </form>
+      <button id="pk-mfa" class="btn ghost wide" type="button" hidden>Use a passkey</button>
+    </div>
+    <p id="pk-note" class="muted small" hidden></p>
+  </section>
+</main>
+<script src="/static/auth.js"></script>
+</body>
+</html>

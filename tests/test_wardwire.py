@@ -42,19 +42,19 @@ def test_full_build(env):
     assert "keep.example.org" in ads
     assert "localhost" not in ads and "ok.example" not in ads
     sec = set((pub / "domains-security.txt").read_text().splitlines()[1:])
-    assert sec == {"evil.example", "ad1.tracker.example"}      # safe.example + Subdomain über Allowlist raus
+    assert sec == {"evil.example", "ad1.tracker.example"}      # safe.example + subdomain removed by the allowlist
 
     ips = set((pub / "ips.txt").read_text().splitlines()[1:])
-    # privat, CGNAT fehlen; 104.16.0.1 (Allowlist-Feed) und 45.33.33.7 (Allowlist-Datei) fehlen ebenfalls
+    # private and CGNAT are missing; 104.16.0.1 (allowlist feed) and 45.33.33.7 (allowlist file) are missing too
     assert ips == {"1.2.3.4/31", "1.2.3.6", "8.8.4.0/24", "45.9.9.0/24"}
-    # UniFi: max. 3 Einträge vor dem Zusammenfassen, höchste Scores zuerst: 1.2.3.4 (4), 1.2.3.5 (3), 8.8.4.0/24 (3)
+    # UniFi: max. 3 entries before aggregation, highest scores first: 1.2.3.4 (4), 1.2.3.5 (3), 8.8.4.0/24 (3)
     unifi_ips = set((pub / "ips-unifi.txt").read_text().splitlines()[1:])
     assert unifi_ips == {"1.2.3.4/31", "8.8.4.0/24"}
 
     assert data["ips"]["nonglobal_dropped"] == 3          # 10.0.0.5, 192.168.1.1, 100.64.0.9
     assert data["ips"]["allowlisted"] == 2
     corro = data["ips"]["corroboration"]
-    assert corro["2"] == 1                                    # nur 1.2.3.4 steht in beiden IP-Feeds
+    assert corro["2"] == 1                                    # only 1.2.3.4 is in both IP feeds
     names = {f["name"]: f for f in data["feeds"]}
     assert names["off"]["state"] == "disabled"
     assert data["overlap"]["domain"]["feeds"] == ["ads-a", "ads-b", "sec"]
@@ -65,7 +65,7 @@ def test_min_score_filters(env):
     import yaml
     p = env.cfgdir / "feeds.yaml"
     c = yaml.safe_load(p.read_text())
-    c["settings"]["min_score"]["ads"] = 2        # ads-b (Gewicht 1) allein reicht nicht mehr
+    c["settings"]["min_score"]["ads"] = 2        # ads-b (weight 1) alone is no longer enough
     p.write_text(yaml.safe_dump(c))
     from wardwire.config import load_config
     cfg = load_config(env.cfgdir)
@@ -77,10 +77,10 @@ def test_min_score_filters(env):
 def test_feed_error_uses_cache_and_not_modified(env):
     build.run_build(env.cfg, refresh_geo=False)
     first = (env.cfg.public_dir / "domains-ads.txt").stat().st_mtime_ns
-    data = build.run_build(env.cfg, refresh_geo=False)            # zweiter Lauf -> 304, Datei unverändert
+    data = build.run_build(env.cfg, refresh_geo=False)            # second run -> 304, file unchanged
     assert (env.cfg.public_dir / "domains-ads.txt").stat().st_mtime_ns == first
     assert not data["problems"]
-    env.handler.fail = {"ads_a.txt"}                              # Quelle fällt aus
+    env.handler.fail = {"ads_a.txt"}                              # source goes down
     data = build.run_build(env.cfg, refresh_geo=False)
     assert any("ads-a" in p for p in data["problems"])
     assert "ad1.tracker.example" in (env.cfg.public_dir / "domains-ads.txt").read_text()
@@ -98,18 +98,18 @@ def test_shrink_guard_keeps_old_lists(env):
 
 
 def test_list_guard_when_feed_removed(env):
-    """Auch wenn kein Feed-Guard greift, schützt der Listen-Guard vor einer plötzlich fast leeren Datei."""
+    """Even when no feed guard triggers, the list guard protects against a suddenly almost empty file."""
     build.run_build(env.cfg, refresh_geo=False)
     before = (env.cfg.public_dir / "domains-ads.txt").read_text()
     import yaml
     from wardwire.config import load_config
     c = yaml.safe_load((env.cfgdir / "feeds.yaml").read_text())
-    c["feeds"] = [f for f in c["feeds"] if f["name"] != "ads-a"]   # Feed aus der Config entfernt
+    c["feeds"] = [f for f in c["feeds"] if f["name"] != "ads-a"]   # feed removed from the config
     (env.cfgdir / "feeds.yaml").write_text(yaml.safe_dump(c))
     cfg = load_config(env.cfgdir)
     data = build.run_build(cfg, refresh_geo=False)
     assert (cfg.public_dir / "domains-ads.txt").read_text() == before
-    assert any("domains-ads.txt" in p and "schrumpfen" in p for p in data["problems"])
+    assert any("domains-ads.txt" in p and "shrink sharply" in p for p in data["problems"])
 
 
 # ------------------------------------------------------------------ Lookup
@@ -121,22 +121,41 @@ def test_lookup(env):
     assert {m["category"] for m in r["matches"]} == {"ads", "security"}
     assert lk.query("deep.sub.evil.example")["verdict"] == "parent_listed"
     assert lk.query("sub.safe.example")["verdict"] == "allowlisted"
-    assert lk.query("unbekannt.example")["verdict"] == "not_listed"
+    assert lk.query("unknown.example")["verdict"] == "not_listed"
     r = lk.query("1.2.3.4")
     assert r["verdict"] == "blocked" and r["matches"][0]["score"] == 4
     assert lk.query("104.16.0.1")["verdict"] == "allowlisted"
     assert lk.query("10.0.0.5")["verdict"] == "not_public"
-    assert lk.query("8.8.4.4")["verdict"] == "blocked"            # liegt in 8.8.4.0/24
+    assert lk.query("8.8.4.4")["verdict"] == "blocked"            # lies inside 8.8.4.0/24
     assert "error" in lk.query("")
 
 
-# ------------------------------------------------------------------ Webserver
+# ------------------------------------------------------------------ Web server
+class _FakeNet:
+    """Stands in for live DNS/RDAP so the tests need no network."""
+    def inspect_domain(self, host, ip_checker=None):
+        return {"kind": "domain", "dns": {"ips": [], "error": None, "sinkhole": False}, "rdap": {"available": False, "note": "fake"}}
+
+    def inspect_ip(self, ip):
+        return {"kind": "ip", "ptr": {"names": ["host.example.net"], "error": None}, "domain": None, "network": None}
+
+
+class Web(str):
+    app = None
+
+
 @pytest.fixture
 def web(env):
     build.run_build(env.cfg, refresh_geo=False)
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(App(env.cfg)))
+    env.cfg.require_mfa = False
+    app = App(env.cfg)
+    app.netinfo = _FakeNet()
+    app.auth._create_user("admin", "correct horse battery")
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    w = Web(f"http://127.0.0.1:{httpd.server_address[1]}")
+    w.app = app
+    yield w
     httpd.shutdown()
 
 
@@ -149,12 +168,20 @@ def _get(url, headers=None):
         return e.code, e.read(), e.headers
 
 
+def _login(web) -> dict:
+    req = urllib.request.Request(web + "/auth/login", method="POST", headers={"Content-Type": "application/json"},
+                                 data=json.dumps({"username": "admin", "password": "correct horse battery"}).encode())
+    with urllib.request.urlopen(req) as r:
+        cookie = r.headers["Set-Cookie"].split(";")[0]
+    return {"Cookie": cookie}
+
+
 def test_web_lists_etag_and_fetch_log(web):
-    st, body, h = _get(web + "/lists/domains-ads.txt")
+    st, body, h = _get(web + "/lists/domains-ads.txt")          # lists need no login (Pi-hole cannot log in)
     assert st == 200 and b"ad1.tracker.example" in body
     st, _, _ = _get(web + "/lists/domains-ads.txt", {"If-None-Match": h["ETag"]})
     assert st == 304
-    st, body, _ = _get(web + "/data.json")
+    st, body, _ = _get(web + "/data.json", _login(web))
     d = json.loads(body)
     assert d["fetches"]["domains-ads.txt"]["127.0.0.1"]["status"] == 304
     assert d["clients"]["127.0.0.1"] == "Test-Client"
@@ -162,13 +189,18 @@ def test_web_lists_etag_and_fetch_log(web):
 
 def test_web_security(web):
     for bad in ("/lists/../state/state.json", "/lists/%2e%2e/state/state.json", "/lists/lookup.db",
-                "/static/../feeds.yaml", "/static/%2e%2e/x", "/lists/data.json"):
+                "/static/../feeds.yaml", "/static/%2e%2e/x", "/lists/data.json", "/lists/auth.db"):
         st, _, _ = _get(web + bad)
-        assert st == 404, bad
-    st, body, _ = _get(web + "/api/lookup?q=" + "a" * 400)
+        assert st in (404, 401), bad
+        assert b"scrypt" not in _get(web + bad)[1]
+    ck = _login(web)
+    st, body, _ = _get(web + "/api/lookup?q=" + "a" * 400, ck)
     assert st == 400
-    st, body, _ = _get(web + "/api/lookup?q=ad1.tracker.example")
+    st, body, _ = _get(web + "/api/lookup?q=ad1.tracker.example", ck)
     assert st == 200 and json.loads(body)["verdict"] == "blocked"
+    assert "intel" in json.loads(body)
+    st, body, _ = _get(web + "/api/lookup?q=1.2.3.4", ck)
+    assert json.loads(body)["intel"]["ptr"]["names"] == ["host.example.net"]
     assert _get(web + "/healthz")[0] == 200
 
 
@@ -193,11 +225,11 @@ def test_unifi_sync(env, monkeypatch):
     assert r["dry_run"] and not r["applied"] and c.updated is None and r["add"] == len(wanted)
     r = unifi.sync(env.cfg, dry_run=False, client=c)
     assert r["applied"] and sorted(c.updated["group_members"]) == sorted(wanted)
-    assert unifi.sync(env.cfg, dry_run=False, client=FakeClient(wanted))["applied"] is False   # schon aktuell
+    assert unifi.sync(env.cfg, dry_run=False, client=FakeClient(wanted))["applied"] is False   # already up to date
     with pytest.raises(unifi.UnifiError):
         unifi.sync(env.cfg, dry_run=False, client=FakeClient([], gtype="ipv6-address-group"))
     big = [f"7.7.{i // 250}.{i % 250 + 1}" for i in range(400)]
-    with pytest.raises(unifi.UnifiError, match="weniger als halb"):
+    with pytest.raises(unifi.UnifiError, match="less than half"):
         unifi.sync(env.cfg, dry_run=False, client=FakeClient(big))
 
 
@@ -207,9 +239,9 @@ def test_config_falls_back_to_defaults(tmp_path, monkeypatch):
     empty = tmp_path / "leer"
     empty.mkdir()
     monkeypatch.setenv("WARDWIRE_DATA", str(tmp_path / "d"))
-    cfg = load_config(empty)                        # kein feeds.yaml im Ordner -> mitgelieferte Standardwerte
+    cfg = load_config(empty)                        # no feeds.yaml in the folder -> bundled defaults
     assert any(f.name == "hagezi-pro" for f in cfg.feeds)
-    (empty / "allowlist.txt").write_text("meine.example\n")   # einzelne Datei überschreibt nur diese
+    (empty / "allowlist.txt").write_text("meine.example\n")   # a single file overrides only that file
     assert load_config(empty).allow_domains == {"meine.example"}
 
 
@@ -272,16 +304,16 @@ def test_notify_mail(tmp_path, monkeypatch):
     monkeypatch.setenv("MAIL_TO", "yves@jaekle.ch")
     cfg = load_config(d)
     cfg.state_dir.mkdir(parents=True, exist_ok=True)
-    notify.notify_if_changed(cfg, ["feed x: Fehler"])
+    notify.notify_if_changed(cfg, ["feed x: error"])
     assert len(mails) == 1
     m = mails[0]
     assert "hostmaster@jaekle.ch" in m["from"] and "yves@jaekle.ch" in m["to"][0]
-    assert "Subject: wardwire: Probleme" in m["data"] and "feed x: Fehler" in m["data"]
-    notify.notify_if_changed(cfg, ["feed x: Fehler"])        # unveraendert -> keine zweite Mail
+    assert "Subject: wardwire: problems" in m["data"] and "feed x: error" in m["data"]
+    notify.notify_if_changed(cfg, ["feed x: error"])        # unchanged -> no second mail
     assert len(mails) == 1
-    notify.notify_if_changed(cfg, [])                         # Entwarnung
-    assert len(mails) == 2 and "wieder in Ordnung" in mails[1]["data"]
-    # Server nicht erreichbar: kein Absturz, Marker bleibt -> naechster Versuch
+    notify.notify_if_changed(cfg, [])                         # all clear
+    assert len(mails) == 2 and "healthy again" in mails[1]["data"]
+    # server unreachable: no crash, marker stays -> retry on the next build
     srv.shutdown(); srv.server_close()
     notify.notify_if_changed(cfg, ["neu"])
     assert len(mails) == 2

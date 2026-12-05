@@ -1,4 +1,4 @@
-"""Kennzahlen für das Dashboard (data.json)."""
+"""Dashboard statistics (data.json)."""
 from __future__ import annotations
 
 import datetime as dt

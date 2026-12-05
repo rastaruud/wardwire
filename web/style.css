@@ -1,4 +1,4 @@
-/* Palette: validiertes Referenzset (Blau-Rampe für Magnitude, reservierte Statusfarben mit Icon + Text) */
+/* Palette: validated reference set (blue ramp for magnitude, reserved status colours with icon + text) */
 :root {
   color-scheme: light;
   --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
@@ -125,3 +125,41 @@ details ul { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: a
 .spark { width: 90px; height: 22px; display: block; }
 .spark polyline { fill: none; stroke: var(--bar); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 @media (prefers-reduced-motion: no-preference) { .fill { transition: width .3s; } }
+
+/* ---- sign-in, setup and account pages ---- */
+.auth { display: grid; place-items: center; min-height: 100vh; padding: 20px; }
+.authbox { width: 100%; max-width: 380px; display: grid; gap: 12px; }
+.authbox .brand { font-size: 20px; }
+.narrow { max-width: 640px; }
+.field { display: grid; gap: 4px; margin-bottom: 12px; font-size: 12.5px; color: var(--ink2); }
+input[type="text"], input[type="password"] { width: 100%; padding: 9px 11px; border-radius: 6px; font: inherit;
+  border: 1px solid var(--axis); background: var(--page); color: var(--ink); }
+input:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn.wide { width: 100%; justify-content: center; }
+.inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.inline input { width: auto; flex: 1 1 180px; }
+.msg { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--crit); color: var(--crit); font-size: 13px; }
+.msg.warn { border-color: var(--warn); color: var(--warn); }
+.msg.ok { border-color: var(--good); color: var(--good); }
+.or { text-align: center; color: var(--ink2); font-size: 12px; margin: 10px 0; position: relative; }
+.or::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--border); }
+.or span { background: var(--surface); padding: 0 8px; position: relative; }
+ul.plain { list-style: none; margin: 0 0 8px; padding: 0; }
+ul.plain li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.qr { background: #fff; padding: 10px; display: inline-block; border-radius: 6px; }
+.qr svg, .qr img { display: block; width: 180px; height: 180px; }
+main.narrow { margin: 0 auto; padding: 16px 20px; display: grid; gap: 16px; }
+.btn.danger { color: var(--crit); }
+.userbox { display: inline-flex; gap: 8px; align-items: center; }
+
+a.btn { text-decoration: none; display: inline-block; }
+.btn.wide { display: block; text-align: center; }
+
+/* ---- lookup: live DNS / registrar blocks ---- */
+.intelgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 14px; }
+.intel { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; min-width: 0; }
+.intel h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; font-size: 13px; }
+dl.kv dt { color: var(--ink2); } dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+
+.authbox .btn.ghost.wide { margin-top: 8px; padding: 8px 14px; }

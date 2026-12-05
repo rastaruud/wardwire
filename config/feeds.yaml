@@ -1,46 +1,46 @@
-# wardwire – Feeds und Einstellungen
+# wardwire - feeds and settings
 #
 # kind:      domain | ip | allow_domain | allow_ip
-# category:  nur bei kind=domain. Pro Kategorie entsteht eine eigene Datei domains-<kategorie>.txt,
-#            die du in Pi-hole einer Gruppe zuweisen kannst. IP-Feeds landen immer in ips.txt.
-# weight:    Gewicht im Score. Score einer Domain/IP = Summe der Gewichte aller Feeds, die sie nennen.
-# Das Format (hosts, Adblock ||domain^, nackte Domains, IPs/CIDR) wird automatisch erkannt.
+# category:  only for kind=domain. Every category becomes its own file domains-<category>.txt that you can
+#            assign to a Pi-hole group. IP feeds always end up in ips.txt.
+# weight:    weight in the score. Score of a domain/IP = sum of the weights of all feeds that list it.
+# The format (hosts, adblock ||domain^, plain domains, IPs/CIDR) is detected automatically.
 #
-# Hinweis: Lizenz und Nutzungsbedingungen jedes Feeds selbst prüfen.
-# Mit "docker compose run --rm builder python -m wardwire check" siehst du, welche URLs erreichbar sind.
+# Note: check the licence and terms of use of every feed yourself.
+# "docker exec wardwire python -m wardwire check" shows which URLs are reachable.
 
 settings:
-  interval_hours: 6          # Abstand zwischen zwei Builds
-  shrink_guard: 0.5          # neue Datei/Feed mit weniger als 50 % der alten Einträge wird verworfen
-  guard_min_entries: 100     # Schutz greift erst ab dieser Größe
-  min_score:                 # Mindest-Score je Kategorie (Standard 1 = alles aus den Feeds)
+  interval_hours: 6          # hours between two builds
+  shrink_guard: 0.5          # a new file/feed with less than 50 % of the old entries is rejected
+  guard_min_entries: 100     # the guard only applies from this size
+  min_score:                 # minimum score per category (default 1 = everything from the feeds)
     ips: 1
     security: 1
-  clients:                   # wer holt die Listen? (für die Anzeige "zuletzt abgeholt")
+  clients:                   # who fetches the lists? (for the "last fetched" display)
     10.0.0.29: Pi-hole 1
     10.0.0.30: Pi-hole 2
     10.0.0.8: Pi-hole VIP
 
 unifi:
-  max_entries: 10000         # Obergrenze für ips-unifi.txt (Limit deines Geräts bitte selbst testen)
+  max_entries: 10000         # cap for ips-unifi.txt (please test your device's limit yourself)
 
 feeds:
-  # ---- Domains: Sicherheit ------------------------------------------------------------------
+  # ---- Domains: security ------------------------------------------------------------------
   - {name: hagezi-tif,          kind: domain, category: security, weight: 2, url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.txt"}
   - {name: cyberhost-malware,   kind: domain, category: security, weight: 1, url: "https://lists.cyberhost.uk/malware.txt"}
   - {name: hagezi-fake,         kind: domain, category: security, weight: 1, url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt"}
   - {name: snafu,               kind: domain, category: security, weight: 1, url: "https://raw.githubusercontent.com/RooneyMcNibNug/pihole-stuff/master/SNAFU.txt"}
   - {name: talos-threats,       kind: domain, category: security, weight: 1, url: "https://raw.githubusercontent.com/mike-trewartha/Pi-hole-Talos-Threat-Blocklist/refs/heads/main/talos-threats.list"}
-  # ---- Domains: Werbung/Tracking -------------------------------------------------------------
+  # ---- Domains: ads/tracking -------------------------------------------------------------
   - {name: hagezi-pro,          kind: domain, category: ads, weight: 2, url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt"}
   - {name: oisd-big,            kind: domain, category: ads, weight: 1, url: "https://big.oisd.nl/"}
   - {name: kadhosts,            kind: domain, category: ads, weight: 1, url: "https://raw.githubusercontent.com/PolishFiltersTeam/KADhosts/master/KADhosts.txt"}
   - {name: hagezi-doh-bypass,   kind: domain, category: bypass, weight: 1, url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/doh-vpn-proxy-bypass.txt"}
-  # ---- Domains: optional je Pi-hole-Gruppe ---------------------------------------------------
+  # ---- Domains: optional, one Pi-hole group each ---------------------------------------------------
   - {name: stevenblack-porn,    kind: domain, category: adult, weight: 1, url: "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts"}
   - {name: perflyst-smarttv,    kind: domain, category: smarttv, weight: 1, url: "https://raw.githubusercontent.com/Perflyst/PiHoleBlocklist/master/SmartTV.txt"}
 
-  # ---- IPs (für ips.txt / UniFi); URLs bis auf GitHub-Quellen nicht von mir geprüft -------------
+  # ---- IPs (for ips.txt / UniFi); URLs other than GitHub sources were not verified -------------
   - {name: firehol-level1,      kind: ip, weight: 2, url: "https://raw.githubusercontent.com/firehol/blocklist-ipsets/master/firehol_level1.netset"}
   - {name: ipsum-level3,        kind: ip, weight: 1, url: "https://raw.githubusercontent.com/stamparm/ipsum/master/levels/3.txt"}
   - {name: et-compromised,      kind: ip, weight: 1, url: "https://rules.emergingthreats.net/blockrules/compromised-ips.txt"}
@@ -48,5 +48,5 @@ feeds:
   - {name: greensnow,           kind: ip, weight: 1, url: "https://blocklist.greensnow.co/greensnow.txt"}
   - {name: cins-army,           kind: ip, weight: 1, url: "https://cinsscore.com/list/ci-badguys.txt"}
 
-  # ---- Allowlist-Feed (verhindert, dass Cloudflare-Bereiche gesperrt werden) -------------------
+  # ---- allowlist feed (keeps Cloudflare ranges from being blocked) -------------------
   - {name: allow-cloudflare-v4, kind: allow_ip, url: "https://www.cloudflare.com/ips-v4"}

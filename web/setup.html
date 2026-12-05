@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup - wardwire</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="setup">
+<main class="auth">
+  <section class="card authbox">
+    <div class="brand">wardwire</div>
+    <h2>Create the admin user</h2>
+    <p class="muted small">First start. Enter the setup code from the container log (<code>docker logs wardwire</code>).
+      After the first sign-in you will be asked to add a second factor (authenticator app or passkey).</p>
+    <div id="msg" class="msg" role="alert" hidden></div>
+    <form id="setup" autocomplete="off">
+      <label class="field">Setup code<input name="code" type="text" autocomplete="off" spellcheck="false" required autofocus></label>
+      <label class="field">Username<input name="username" type="text" autocomplete="username" required></label>
+      <label class="field">Password (12 characters or more)<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label class="field">Repeat password<input name="password2" type="password" autocomplete="new-password" minlength="12" required></label>
+      <button class="btn wide" type="submit">Create user</button>
+    </form>
+  </section>
+</main>
+<script src="/static/auth.js"></script>
+</body>
+</html>

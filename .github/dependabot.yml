@@ -1,4 +1,4 @@
-# Hält die Versionen der GitHub Actions und der Docker-Basisimages aktuell (Pull Requests, kein Auto-Merge).
+# Keeps GitHub Actions, Docker base images and Python packages up to date (pull requests, no auto-merge).
 version: 2
 updates:
   - package-ecosystem: github-actions

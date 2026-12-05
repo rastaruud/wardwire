@@ -1,4 +1,4 @@
-"""Konfiguration laden (feeds.yaml + allowlist.txt + Umgebungsvariablen)."""
+"""Load configuration (feeds.yaml + allowlist.txt + environment variables)."""
 from __future__ import annotations
 
 import ipaddress
@@ -54,11 +54,14 @@ class Config:
     mail_from: str | None = None
     mail_to: list[str] = field(default_factory=list)
     unifi_max_entries: int = 10000
+    public_url: str | None = None      # e.g. https://wardwire.example.lan (needed for passkeys behind a proxy)
+    require_mfa: bool = True
+    rdap_url: str | None = "https://rdap.org"
     user_agent: str = "wardwire/0.1 (+self-hosted)"
     download_timeout: int = 90
     max_download_mb: int = 200
 
-    # Ableitungen
+    # derived paths
     @property
     def public_dir(self) -> Path:
         return self.data_dir / "public"
@@ -108,7 +111,7 @@ def load_config(config_dir: str | os.PathLike | None = None) -> Config:
     data_dir = Path(os.environ.get("WARDWIRE_DATA", "/data"))
     web_dir = Path(os.environ.get("WARDWIRE_WEB", Path(__file__).resolve().parents[2] / "web"))
 
-    # Pro Datei: erst der eingebundene Konfig-Ordner, sonst die im Image mitgelieferten Standardwerte.
+    # Per file: the mounted config folder first, otherwise the defaults bundled in the image.
     defaults = Path(os.environ.get("WARDWIRE_DEFAULTS", Path(__file__).resolve().parents[2] / "config"))
 
     def pick(name: str) -> Path:
@@ -117,7 +120,7 @@ def load_config(config_dir: str | os.PathLike | None = None) -> Config:
 
     yml = pick("feeds.yaml")
     if not yml.exists():
-        raise ConfigError(f"feeds.yaml weder in {config_dir} noch in {defaults} gefunden")
+        raise ConfigError(f"feeds.yaml not found in {config_dir} or {defaults}")
     raw = yaml.safe_load(yml.read_text(encoding="utf-8")) or {}
     s = raw.get("settings", {}) or {}
 
@@ -132,21 +135,26 @@ def load_config(config_dir: str | os.PathLike | None = None) -> Config:
     cfg.max_download_mb = int(s.get("max_download_mb", cfg.max_download_mb))
     nt = raw.get("notify") or {}
     cfg.smtp_host = os.environ.get("SMTP_HOST") or nt.get("smtp_host") or None
-    if (cfg.smtp_host or "").lower() in ("-", "off", "aus"):
+    if (cfg.smtp_host or "").lower() in ("-", "off"):
         cfg.smtp_host = None
     cfg.smtp_port = int(os.environ.get("SMTP_PORT") or nt.get("smtp_port") or 25)
     cfg.mail_from = os.environ.get("MAIL_FROM") or nt.get("mail_from") or None
     cfg.mail_to = [a.strip() for a in (os.environ.get("MAIL_TO") or nt.get("mail_to") or "").split(",") if a.strip()]
+
+    cfg.public_url = (os.environ.get("PUBLIC_URL") or "").strip().rstrip("/") or None
+    cfg.require_mfa = os.environ.get("REQUIRE_MFA", "true").strip().lower() not in ("0", "false", "no", "off")
+    rdap = (os.environ.get("RDAP_URL") or cfg.rdap_url or "").strip().rstrip("/")
+    cfg.rdap_url = None if rdap in ("", "-", "off") else rdap
 
     seen: set[str] = set()
     for item in raw.get("feeds", []) or []:
         try:
             kind = item["kind"]
             if kind not in KINDS:
-                raise ConfigError(f"Feed {item.get('name')}: kind '{kind}' unbekannt ({sorted(KINDS)})")
+                raise ConfigError(f"Feed {item.get('name')}: kind '{kind}' unknown ({sorted(KINDS)})")
             name = str(item["name"])
             if name in seen:
-                raise ConfigError(f"Feed-Name doppelt: {name}")
+                raise ConfigError(f"Duplicate feed name: {name}")
             seen.add(name)
             category = IP_CATEGORY if kind in IP_KINDS else str(item.get("category", "default"))
             if kind in DOMAIN_KINDS and kind == "allow_domain":
@@ -162,7 +170,7 @@ def load_config(config_dir: str | os.PathLike | None = None) -> Config:
                 )
             )
         except KeyError as e:
-            raise ConfigError(f"Feed-Eintrag unvollständig, Feld fehlt: {e}") from e
+            raise ConfigError(f"Incomplete feed entry, missing field: {e}") from e
 
     cfg.allow_domains, cfg.allow_nets = _read_allowlist(pick("allowlist.txt"))
     return cfg

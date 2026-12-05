@@ -1,4 +1,4 @@
-# Für die Kommandozeile (docker compose up -d --build). Für Portainer siehe portainer-stack.yml.
+# For the command line (docker compose up -d --build). For Portainer see portainer-stack.yml.
 services:
   wardwire:
     build: .
@@ -6,11 +6,12 @@ services:
     container_name: wardwire
     restart: unless-stopped
     ports:
-      - "8080:8080"                   # nur im LAN erreichbar machen, nicht ins Internet weiterleiten
+      - "8080:8080"                   # keep this LAN-only, never forward it to the internet
     environment:
       TZ: Europe/Berlin
+      # PUBLIC_URL: https://wardwire.example.lan   # needed for passkeys behind a reverse proxy
     volumes:
-      - ./config:/config:ro           # optional: ohne diesen Ordner gelten die mitgelieferten Standard-Feeds
+      - ./config:/config:ro           # optional: without this folder the bundled default feeds apply
       - wardwire-data:/data
 
 volumes:

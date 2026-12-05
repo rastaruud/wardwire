@@ -1,4 +1,4 @@
-"""Benachrichtigung per E-Mail (SMTP ohne Login, optional). Meldet nur, wenn sich die Problemliste ändert."""
+"""E-mail notification (SMTP without login, optional). Only sends when the problem list changes."""
 from __future__ import annotations
 
 import hashlib
@@ -22,7 +22,7 @@ def send_mail(cfg: Config, subject: str, body: str) -> None:
     msg["Message-ID"] = make_msgid(domain=(cfg.mail_from or "wardwire@localhost").rpartition("@")[2] or None)
     msg.set_content(body)
     with smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=20) as s:
-        s.send_message(msg)  # bewusst ohne STARTTLS/Login: internes Relay
+        s.send_message(msg)  # deliberately no STARTTLS/login: internal relay
 
 
 def notify_if_changed(cfg: Config, problems: list[str]) -> None:
@@ -40,13 +40,13 @@ def notify_if_changed(cfg: Config, problems: list[str]) -> None:
         marker.write_text(json.dumps({"digest": digest}))
         return
     if problems:
-        subject = "wardwire: Probleme"
-        body = "Folgende Probleme wurden beim letzten Build gefunden:\n\n" + "\n".join(f"- {p}" for p in problems[:30])
+        subject = "wardwire: problems"
+        body = "The last build found the following problems:\n\n" + "\n".join(f"- {p}" for p in problems[:30])
     else:
-        subject = "wardwire: wieder in Ordnung"
-        body = "Alle Feeds und Listen sind wieder ok."
+        subject = "wardwire: all clear"
+        body = "All feeds and lists are healthy again."
     try:
         send_mail(cfg, subject, body)
         marker.write_text(json.dumps({"digest": digest}))
-    except Exception as e:  # beim nächsten Build erneut versuchen
-        log.warning("Mailversand fehlgeschlagen: %s", e)
+    except Exception as e:  # try again on the next build
+        log.warning("Sending mail failed: %s", e)

@@ -1,4 +1,4 @@
-"""Build-Pipeline: laden, parsen, bewerten, Allowlist anwenden, veröffentlichen, Statistik."""
+"""Build pipeline: download, parse, score, apply allowlist, publish, statistics."""
 from __future__ import annotations
 
 import datetime as dt
@@ -53,11 +53,11 @@ def load_state(cfg: Config) -> dict:
         try:
             return json.loads(p.read_text(encoding="utf-8"))
         except ValueError:
-            log.warning("state.json defekt, starte neu")
+            log.warning("state.json is corrupt, starting fresh")
     return {"feeds": {}, "builds": 0}
 
 
-# --------------------------------------------------------------------------- Feeds laden
+# --------------------------------------------------------------------------- Loading feeds
 
 def collect_feed(cfg: Config, feed: Feed, state: dict) -> FeedResult:
     if not feed.enabled:
@@ -68,25 +68,25 @@ def collect_feed(cfg: Config, feed: Feed, state: dict) -> FeedResult:
     def from_cache(state_name: str, detail: str) -> FeedResult:
         text = fetch.read_cache(cfg, feed)
         if text is None:
-            return FeedResult(feed, state="error", detail=detail + " (kein Cache vorhanden)")
+            return FeedResult(feed, state="error", detail=detail + " (no cache available)")
         return FeedResult(feed, parse_feed(text, feed.is_ip), state=state_name, detail=detail)
 
     if dl.error:
-        return from_cache("cached", f"Download fehlgeschlagen ({dl.error}), nutze Cache")
+        return from_cache("cached", f"Download failed ({dl.error}), using cache")
     if dl.not_modified:
-        res = from_cache("ok", "unverändert")
+        res = from_cache("ok", "unchanged")
         return res
     text = dl.data.decode("utf-8", errors="replace")
     entries = parse_feed(text, feed.is_ip)
     if not entries:
-        return from_cache("rejected", "Antwort enthielt keine gültigen Einträge, nutze Cache")
+        return from_cache("rejected", "Response contained no valid entries, using cache")
     if prev and prev >= cfg.guard_min_entries and len(entries) < prev * (1 - cfg.shrink_guard):
-        return from_cache("rejected", f"nur {len(entries)} statt {prev} Einträge, nutze Cache")
+        return from_cache("rejected", f"only {len(entries)} instead of {prev} entries, using cache")
     fetch.write_cache(cfg, feed, dl.data, dl.etag, dl.last_modified)
     return FeedResult(feed, entries)
 
 
-# --------------------------------------------------------------------------- Bewertung
+# --------------------------------------------------------------------------- Scoring
 
 def domain_allowed(d: str, allow: set) -> str | None:
     p = d
@@ -149,7 +149,7 @@ def score_ips(cfg: Config, results: list[FeedResult], allow_nets: list) -> tuple
     allow6 = [a for a in allow_nets if a.version == 6]
     for e, feeds in idx.items():
         net = ipaddress.ip_network(e, strict=False)
-        if not net.is_global:      # private, Loopback, CGNAT usw. nie sperren
+        if not net.is_global:      # never block private, loopback, CGNAT etc.
             nonglobal += 1
             continue
         score = sum(weights[f] for f in feeds)
@@ -163,7 +163,7 @@ def score_ips(cfg: Config, results: list[FeedResult], allow_nets: list) -> tuple
     return rows, nonglobal
 
 
-# --------------------------------------------------------------------------- Veröffentlichen
+# --------------------------------------------------------------------------- Publishing
 
 def _read_entries(path: Path) -> set | None:
     if not path.exists():
@@ -172,7 +172,7 @@ def _read_entries(path: Path) -> set | None:
 
 
 def publish(cfg: Config, filename: str, lines: list[str], when: dt.datetime, desc: str) -> dict:
-    """Schreibt eine Listen-Datei atomar. Bricht bei starkem Schrumpfen ab (behält die alte Datei)."""
+    """Write a list file atomically. Keeps the old file if the new one shrinks too much."""
     path = cfg.public_dir / filename
     prev = _read_entries(path)
     new = set(lines)
@@ -180,11 +180,11 @@ def publish(cfg: Config, filename: str, lines: list[str], when: dt.datetime, des
             "added": 0, "removed": 0, "added_sample": [], "removed_sample": [], "changed": False}
     if prev is not None and len(prev) >= cfg.guard_min_entries and len(new) < len(prev) * (1 - cfg.shrink_guard):
         info.update(held=True, entries=len(prev), changed=False)
-        log.warning("%s: neue Liste hat %d statt %d Einträge – alte Datei bleibt", filename, len(new), len(prev))
+        log.warning("%s: new list has %d instead of %d entries - keeping the old file", filename, len(new), len(prev))
     elif prev is not None and prev == new:
         info["entries"] = len(new)
     else:
-        header = f"# wardwire | {desc} | {len(new)} Einträge | erzeugt {iso(when)} UTC\n"
+        header = f"# wardwire | {desc} | {len(new)} entries | generated {iso(when)} UTC\n"
         atomic_write(path, header + "\n".join(sorted(lines)) + ("\n" if lines else ""))
         info["entries"] = len(new)
         info["changed"] = True
@@ -210,7 +210,7 @@ def ip_lines(nets: list) -> list[str]:
     return [canon_net(n) for n in nets]
 
 
-# --------------------------------------------------------------------------- SQLite für Lookup
+# --------------------------------------------------------------------------- SQLite for lookup
 
 def write_lookup_db(cfg: Config, domains: dict[str, list[Scored]], ips: list[Scored],
                     geo: geomod.Geo, allow_domains: dict[str, str], allow_nets: list) -> None:
@@ -247,7 +247,7 @@ def write_lookup_db(cfg: Config, domains: dict[str, list[Scored]], ips: list[Sco
     os.replace(tmp, cfg.public_dir / "lookup.db")
 
 
-# --------------------------------------------------------------------------- Hauptablauf
+# --------------------------------------------------------------------------- Main flow
 
 def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
     started = utcnow()
@@ -259,14 +259,14 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
     if refresh_geo:
         try:
             geo_status = geomod.update_geo(cfg.geo_dir, cfg.user_agent)
-        except Exception as e:  # Geo ist optional
-            log.warning("Geo-Update fehlgeschlagen: %s", e)
+        except Exception as e:  # geo is optional
+            log.warning("Geo update failed: %s", e)
     geo = geomod.Geo(cfg.geo_dir)
 
     results = [collect_feed(cfg, f, state) for f in cfg.feeds]
     problems = [f"Feed {r.feed.name}: {r.detail}" for r in results if r.problem]
 
-    # Allowlist aus Datei + Allow-Feeds
+    # allowlist from file + allow feeds
     allow_domains: dict[str, str] = {d: "allowlist.txt" for d in cfg.allow_domains}
     allow_nets: list[tuple] = [(n, "allowlist.txt") for n in cfg.allow_nets]
     for r in results:
@@ -287,22 +287,22 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
 
     blocked_ips = [s for s in ips if s.status == "blocked"]
     nets = [ipaddress.ip_network(s.value, strict=False) for s in blocked_ips]
-    files.append(publish(cfg, "ips.txt", ip_lines(collapse(nets)), started, "IPs (v4+v6, zusammengefasst)"))
+    files.append(publish(cfg, "ips.txt", ip_lines(collapse(nets)), started, "IPs (v4+v6, collapsed)"))
     files[-1].update(kind="ip", category=IP_CATEGORY)
 
     v4 = sorted((s for s in blocked_ips if ":" not in s.value), key=lambda s: (-s.score, s.value))
     capped = [ipaddress.ip_network(s.value, strict=False) for s in v4[: cfg.unifi_max_entries]]
     files.append(publish(cfg, "ips-unifi.txt", ip_lines(collapse(capped)), started,
-                         f"IPv4 für UniFi (max. {cfg.unifi_max_entries}, höchste Scores zuerst)"))
+                         f"IPv4 for UniFi (max. {cfg.unifi_max_entries}, highest scores first)"))
     files[-1].update(kind="ip", category=IP_CATEGORY)
 
     write_lookup_db(cfg, domains, ips, geo, allow_domains, allow_nets)
 
     for f in files:
         if f["held"]:
-            problems.append(f"{f['file']}: Liste würde stark schrumpfen ({f['computed']} statt {f['entries']}), alte Version bleibt")
+            problems.append(f"{f['file']}: list would shrink sharply ({f['computed']} instead of {f['entries']}), keeping the old version")
 
-    # Trend je Feed fortschreiben
+    # update trend per feed
     for r in results:
         if r.state == "disabled":
             continue
@@ -320,5 +320,5 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
     atomic_write(cfg.state_dir / "state.json", json.dumps(state))
     geo.close()
     notify.notify_if_changed(cfg, problems)
-    log.info("Build fertig in %.1fs, %d Probleme", duration, len(problems))
+    log.info("Build finished in %.1fs, %d problems", duration, len(problems))
     return data

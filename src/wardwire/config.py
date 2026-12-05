@@ -57,6 +57,8 @@ class Config:
     public_url: str | None = None      # e.g. https://wardwire.example.lan (needed for passkeys behind a proxy)
     require_mfa: bool = True
     rdap_url: str | None = "https://rdap.org"
+    update_check: bool = True              # ask GitHub whether a newer VERSION exists (shown in the footer)
+    update_repo: str = "rastaruud/wardwire"
     user_agent: str = "wardwire/0.1 (+self-hosted)"
     download_timeout: int = 90
     max_download_mb: int = 200
@@ -145,6 +147,9 @@ def load_config(config_dir: str | os.PathLike | None = None) -> Config:
     cfg.require_mfa = os.environ.get("REQUIRE_MFA", "true").strip().lower() not in ("0", "false", "no", "off")
     rdap = (os.environ.get("RDAP_URL") or cfg.rdap_url or "").strip().rstrip("/")
     cfg.rdap_url = None if rdap in ("", "-", "off") else rdap
+
+    cfg.update_check = os.environ.get("UPDATE_CHECK", "true").strip().lower() not in ("0", "false", "no", "off")
+    cfg.update_repo = (os.environ.get("UPDATE_REPO") or cfg.update_repo).strip().strip("/")
 
     seen: set[str] = set()
     for item in raw.get("feeds", []) or []:

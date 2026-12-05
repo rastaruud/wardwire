@@ -1,8 +1,20 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" alt="wardwire" width="320">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/rastaruud/wardwire/actions/workflows/checks.yml"><img src="https://github.com/rastaruud/wardwire/actions/workflows/checks.yml/badge.svg" alt="Checks"></a>
+  <a href="https://github.com/rastaruud/wardwire/actions/workflows/docker.yml"><img src="https://github.com/rastaruud/wardwire/actions/workflows/docker.yml/badge.svg" alt="build"></a>
+</p>
+
 # wardwire
 
 Collects public blocklists, scores them, and serves them to Pi-hole (domains) and optionally to UniFi (IPs).
 Comes with a dashboard (world map, look-up, feed overlap, delivery status) behind a login with MFA and passkeys.
-Intended for the LAN only.
+Intended for the LAN only. The web interface follows your system's light/dark setting and has a toggle (half-circle button) on every page.
 
 ## What runs
 
@@ -29,6 +41,7 @@ Set values in Portainer, not in the YAML file.
 | `LOG_LEVEL` | `INFO` | `DEBUG` for more detail |
 | `PUBLIC_URL` | empty | HTTPS address of the dashboard, e.g. `https://wardwire.jaekle.ch`. Needed for passkeys behind a reverse proxy (see "Login") |
 | `REQUIRE_MFA` | `true` | `true` = a second factor (authenticator app or passkey) is mandatory |
+| `UPDATE_CHECK` | `true` | footer shows the version and whether GitHub has a newer one (reads `VERSION` on `main`; `false` = never contact GitHub) |
 | `RDAP_URL` | `https://rdap.org` | source of registrar data for the look-up; `-` = off (see "Look-up") |
 | `SMTP_HOST` | `10.0.0.104` | mail server for feed-problem alerts (no login, no TLS); `-` = off |
 | `SMTP_PORT` | `25` | port of the mail server |
@@ -43,6 +56,13 @@ Set values in Portainer, not in the YAML file.
 
 Note: Portainer passes the values on as container environment, so `docker inspect` shows them. That is usually fine on a LAN,
 but do not reuse the UniFi password anywhere else.
+
+## Version and update check
+
+The dashboard footer shows `wardwire vX.Y.Z (commit)`. The version is the `VERSION` file; bump it in every ZIP you push (`ww-push.sh` prints it).
+A small server-side check reads `VERSION` on the `main` branch of `UPDATE_REPO` (default `rastaruud/wardwire`, at most every 6 hours) and shows
+"update available" when it is higher than the running version. It does not need GitHub releases. Because it looks at `main`, the hint can appear a few minutes
+before the new image has finished building. Set `UPDATE_CHECK=false` to disable it.
 
 ## Login
 

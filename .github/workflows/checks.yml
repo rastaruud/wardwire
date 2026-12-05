@@ -1,0 +1,67 @@
+# Quick checks for every push and pull request: Python tests, web interface syntax, shell script, YAML files
+# and a test build of the Docker image (nothing is pushed; the publishing workflow is docker.yml, named "build").
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt pytest
+      - run: python -m compileall -q src tests
+      - run: PYTHONPATH=src pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: JavaScript syntax
+        run: |
+          for f in web/app.js web/auth.js web/theme.js; do node --check "$f"; done
+      - name: SVG logos are well-formed XML
+        run: |
+          python3 - <<'PY'
+          import glob, xml.dom.minidom as m
+          for f in glob.glob("web/*.svg") + glob.glob("docs/*.svg"):
+              m.parse(f)
+              print("ok", f)
+          PY
+
+  config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: pip install pyyaml
+      - name: YAML files parse
+        run: |
+          python3 - <<'PY'
+          import glob, yaml
+          for f in ["config/feeds.yaml", "docker-compose.yml", "portainer-stack.yml", ".github/dependabot.yml", *glob.glob(".github/workflows/*.yml")]:
+              yaml.safe_load(open(f))
+              print("ok", f)
+          PY
+      - name: Shell script syntax
+        run: bash -n tools/ww-push.sh
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build the Docker image (no push)
+        run: docker build -t wardwire:ci .
+      - name: Image imports cleanly
+        run: docker run --rm --entrypoint python wardwire:ci -c "import wardwire.server, wardwire.auth, wardwire.netinfo; print('imports ok')"

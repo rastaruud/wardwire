@@ -22,6 +22,7 @@ from .auth import SESSION_TTL, Auth, AuthError
 from .config import Config
 from .lookup import Lookup
 from .netinfo import NetInfo
+from .version import UpdateChecker
 
 log = logging.getLogger("wardwire.web")
 LIST_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*\.txt$")
@@ -37,6 +38,7 @@ class App:
         self.cfg = cfg
         self.lookup = Lookup(cfg.public_dir, cfg.geo_dir)
         self.netinfo = NetInfo(cfg.rdap_url, cfg.user_agent)
+        self.updates = UpdateChecker(cfg)
         self.auth = Auth(cfg.state_dir / "auth.db", require_mfa=cfg.require_mfa)
         self._fetch_lock = threading.Lock()
         self._fetch_file = cfg.state_dir / "fetches.json"
@@ -212,6 +214,8 @@ def make_handler(app: App):
                 return self._json(401, {"error": "Authentication required"})
             if path == "/data.json":
                 return self._send(200, app.status_json(), "application/json", {"Cache-Control": "no-store"})
+            if path == "/api/version":
+                return self._json(200, app.updates.status())
             if path == "/api/lookup":
                 q = (parse_qs(url.query).get("q") or [""])[0]
                 res = app.full_lookup(q)
@@ -386,7 +390,7 @@ def serve(cfg: Config, host: str = "0.0.0.0", port: int = 8080) -> None:
         log.warning("FIRST START: open /setup in your browser and create the admin user. "
                     "Setup code: %s", app.auth.setup_code())
     httpd = ThreadingHTTPServer((host, port), make_handler(app))
-    log.info("Web on %s:%d (intended for the LAN only)", host, port)
+    log.info("wardwire %s - web on %s:%d", app.updates.version, host, port)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

@@ -3,7 +3,7 @@
 #
 # Everything adjustable is set in Portainer under "Environment variables" (stack page), not in this file.
 # Without a single variable the stack runs with the defaults after the ":-".
-# Variables you can set: GHCR_OWNER, WEB_PORT, TZ, LOG_LEVEL, PUBLIC_URL, REQUIRE_MFA, RDAP_URL,
+# Variables you can set: GHCR_OWNER, WEB_PORT, TZ, LOG_LEVEL, PUBLIC_URL, REQUIRE_MFA, RDAP_URL, UPDATE_CHECK,
 #                        SMTP_HOST, SMTP_PORT, MAIL_FROM, MAIL_TO,
 #                        UNIFI_URL, UNIFI_USER, UNIFI_PASS, UNIFI_SITE, UNIFI_GROUP,
 #                        UNIFI_DRY_RUN, UNIFI_VERIFY_TLS
@@ -27,6 +27,7 @@ services:
       REQUIRE_MFA: ${REQUIRE_MFA:-true}   # true = a second factor (authenticator app or passkey) is mandatory
       # Registration data (registrar, dates) for the look-up comes from RDAP. Set to - to keep all queries inside the LAN.
       RDAP_URL: ${RDAP_URL:-https://rdap.org}
+      UPDATE_CHECK: ${UPDATE_CHECK:-true}  # footer: ask GitHub whether a newer version exists (false = never contact GitHub)
       # Mail on feed problems (SMTP without login); set SMTP_HOST to - to turn it off
       SMTP_HOST: ${SMTP_HOST:-10.0.0.104}
       SMTP_PORT: ${SMTP_PORT:-25}

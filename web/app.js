@@ -230,6 +230,22 @@
     $("examples").innerHTML = ex.length ? "Examples from the latest changes: " + ex.map((e) => `<a data-ex="${esc(e)}">${esc(e)}</a>`).join("") : "";
   }
 
+  async function renderVersion() {
+    const el = $("version");
+    try {
+      const resp = await fetch("/api/version", { credentials: "same-origin" });
+      if (!resp.ok) return;
+      const v = await resp.json();
+      let h = `wardwire v${esc(v.version)}${v.commit ? ` <span title="build commit">(${esc(v.commit)})</span>` : ""}`;
+      if (v.enabled) {
+        if (v.update_available) h += ` · <a class="warn" href="${esc(v.url)}/commits/main" rel="noopener"><b aria-hidden="true">↑</b> update available: v${esc(v.latest)}</a>`;
+        else if (v.error) h += ` · <span title="Could not reach GitHub">update check failed</span>`;
+        else if (v.latest) h += ` · <span class="ok"><b aria-hidden="true">✓</b> up to date</span>`;
+      }
+      el.innerHTML = h;
+    } catch {}
+  }
+
   function renderFooter() {
     $("geoattr").innerHTML = D.geo.available ? `<a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a> (CC BY 4.0)` : "";
   }
@@ -362,6 +378,8 @@
     }
   }
   load();
+  renderVersion();
+  setInterval(renderVersion, 3600000);
   setInterval(load, 60000);
   setInterval(tickBuildInfo, 1000);
 })();

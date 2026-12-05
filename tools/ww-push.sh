@@ -34,7 +34,7 @@ if [ -f "$ENV_FILE" ]; then
   source "$ENV_FILE"
 fi
 
-PORTAINER_URL="${PORTAINER_URL:-}"
+PORTAINER_URL="${PORTAINER_URL:-https://portainer.home.jaekle.ch}"
 PORTAINER_API_KEY="${PORTAINER_API_KEY:-}"
 if [ -z "$PORTAINER_API_KEY" ] && command -v security >/dev/null 2>&1; then
   # macOS Keychain (entry wardwire-portainer); empty if not present
@@ -62,9 +62,13 @@ src="$TMP/wardwire"
 msg="$(cat "$src/COMMIT_MSG.txt")"
 rm -f "$src/COMMIT_MSG.txt"            # never ends up in the repository
 
-# Replace the clone's contents with the ZIP contents (except .git), like 'rsync -a --delete'
-find "$REPO" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-cp -a "$src"/. "$REPO"/
+# Replace the clone's contents with the ZIP contents (except .git), same as the Quaywatch helper
+if command -v rsync >/dev/null; then
+  rsync -a --delete --exclude .git "$src/" "$REPO/"
+else
+  find "$REPO" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+  cp -a "$src"/. "$REPO"/
+fi
 
 cd "$REPO"
 git add -A
@@ -72,6 +76,7 @@ if git diff --cached --quiet; then
   echo "Nothing changed - the repository already has this version."
   exit 0
 fi
+[ -f VERSION ] && echo "Version:  $(tr -d '[:space:]' < VERSION)"
 echo "Commit message: $msg"
 git commit -q -m "$msg"
 git push origin main
@@ -130,8 +135,15 @@ api() {
   return "$rc"
 }
 
-EP="${PORTAINER_ENDPOINT:-$(api "$BASE/endpoints" | jq -r '.[0].Id')}"
-stack_json="$(api "$BASE/stacks" | jq -c --arg n "$STACK_NAME" '[.[] | select(.Name==$n)] | first // empty')"
+# fetch first, parse second: a failing jq must never show up as a misleading curl write error
+if [ -z "$PORTAINER_ENDPOINT" ]; then
+  endpoints_json="$(api "$BASE/endpoints")" || exit 1
+  EP="$(jq -r '.[0].Id' <<<"$endpoints_json")"
+else
+  EP="$PORTAINER_ENDPOINT"
+fi
+stacks_json="$(api "$BASE/stacks")" || exit 1
+stack_json="$(jq -c --arg n "$STACK_NAME" '[.[] | select(.Name==$n)] | first // empty' <<<"$stacks_json")"
 [ -n "$stack_json" ] || { echo "Stack '$STACK_NAME' not found in Portainer (create it by hand once, see README)."; exit 1; }
 SID="$(jq -r '.Id' <<<"$stack_json")"
 ENV_JSON="$(jq -c '.Env // []' <<<"$stack_json")"

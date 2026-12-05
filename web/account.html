@@ -5,14 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Account - wardwire</title>
 <link rel="stylesheet" href="/static/style.css">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<script src="/static/theme.js"></script>
 </head>
 <body data-page="account">
 <header class="top">
-  <div class="brand">wardwire</div>
+  <a class="brand" href="/"><img src="/static/logo.svg" width="26" height="26" alt="">wardwire</a>
   <div class="spacer"></div>
   <span id="who" class="muted small"></span>
   <a id="back" class="btn ghost" href="/">Dashboard</a>
   <button id="logout" class="btn ghost" type="button">Sign out</button>
+  <button id="theme" class="btn ghost" type="button" title="Switch light/dark" aria-label="Switch colour scheme"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.500" fill="none" stroke="currentColor" stroke-width="1.500"/><path d="M8 1.500a6.500 6.500 0 0 1 0 13Z" fill="currentColor"/></svg></button>
 </header>
 <main class="narrow">
   <div id="msg" class="msg" role="alert" hidden></div>

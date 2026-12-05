@@ -163,3 +163,10 @@ dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; ma
 dl.kv dt { color: var(--ink2); } dl.kv dd { margin: 0; overflow-wrap: anywhere; }
 
 .authbox .btn.ghost.wide { margin-top: 8px; padding: 8px 14px; }
+
+/* ---- logo and theme toggle on every page ---- */
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
+.brand img { display: block; }
+.authbox .brand { font-size: 22px; justify-content: center; margin-bottom: 4px; }
+.authbox .brand img { width: 34px; height: 34px; }
+.corner { position: fixed; top: 12px; right: 16px; }

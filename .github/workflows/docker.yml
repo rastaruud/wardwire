@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Image-Name (Kleinbuchstaben)
+      - name: Image name (lower case)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/wardwire" >> "$GITHUB_ENV"
       - uses: docker/setup-qemu-action@v3        # for the arm64 variant (Raspberry Pi, ARM Synology)
       - uses: docker/setup-buildx-action@v3
@@ -45,5 +45,7 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

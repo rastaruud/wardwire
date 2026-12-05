@@ -15,6 +15,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY src ./src
 COPY web ./web
 COPY config ./config
+COPY VERSION ./VERSION
+# build commit for the footer; declared late so a new commit does not invalidate the pip layer above
+ARG GIT_SHA=
+ENV WARDWIRE_COMMIT=${GIT_SHA}
 
 # Unprivileged user; /data belongs to it (a new volume inherits the permissions on first start)
 RUN useradd --system --uid 10001 --home /app wardwire && mkdir -p /data /config && chown -R wardwire /data

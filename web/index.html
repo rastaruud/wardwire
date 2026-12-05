@@ -5,16 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>wardwire</title>
 <link rel="stylesheet" href="/static/style.css">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<script src="/static/theme.js"></script>
 </head>
 <body>
 <header class="top">
-  <div class="brand">wardwire</div>
+  <a class="brand" href="/"><img src="/static/logo.svg" width="26" height="26" alt="">wardwire</a>
   <div id="status" class="chip" role="status"></div>
   <div class="spacer"></div>
   <div id="buildinfo" class="muted small"></div>
   <a class="btn ghost" href="/account" id="account-link">Account</a>
   <button id="logout" class="btn ghost" type="button">Sign out</button>
-  <button id="theme" class="btn ghost" title="Switch light/dark" aria-label="Switch colour scheme">◐</button>
+  <button id="theme" class="btn ghost" title="Switch light/dark" aria-label="Switch colour scheme"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.500" fill="none" stroke="currentColor" stroke-width="1.500"/><path d="M8 1.500a6.500 6.500 0 0 1 0 13Z" fill="currentColor"/></svg></button>
 </header>
 
 <main>
@@ -101,7 +104,7 @@
 
 <footer class="small muted">
   <span id="geoattr"></span>
-  <span>wardwire - intended for the LAN only.</span>
+  <span id="version"></span>
 </footer>
 <div id="tip" role="tooltip" hidden></div>
 

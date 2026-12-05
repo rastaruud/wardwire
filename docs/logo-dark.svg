@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" role="img" aria-label="wardwire">
+  <g transform="translate(8 8)">
+    <path d="M40 4 70.600 14V37C70.600 55.800 57.800 68.500 40 75 22.200 68.500 9.400 55.800 9.400 37V14Z" fill="#257de0"/>
+    <path d="M40 4 70.600 14V37C70.600 55.800 57.800 68.500 40 75V4Z" fill="#1757ac" opacity=".55"/>
+    <path d="M19 42h10l5.600-15 10 27.500 6.200-12.500H61" fill="none" stroke="#fff" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="19" cy="42" r="4" fill="#fff"/><circle cx="61" cy="42" r="4" fill="#fff"/>
+  </g>
+  <text x="102" y="62" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="46" font-weight="700" letter-spacing="-1" fill="#efefef">ward<tspan fill="#338ced">wire</tspan></text>
+</svg>

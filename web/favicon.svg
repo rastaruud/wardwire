@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="wardwire">
+  <path d="M32 3.5 56.5 11.5V30c0 15-10.2 25.2-24.5 30.5C17.700 55.200 7.500 45 7.500 30V11.500Z" fill="#257de0"/>
+  <path d="M32 3.5 56.5 11.5V30c0 15-10.2 25.2-24.5 30.5V3.500Z" fill="#1757ac" opacity=".55"/>
+  <path d="M15 34h8l4.500-12 8 22 5-10H49" fill="none" stroke="#fff" stroke-width="3.600" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="15" cy="34" r="3.200" fill="#fff"/><circle cx="49" cy="34" r="3.200" fill="#fff"/>
+</svg>

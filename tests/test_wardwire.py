@@ -1,9 +1,11 @@
+import http.server
 import json
 import threading
 import urllib.error
 import urllib.request
 
 import pytest
+from pathlib import Path
 
 from wardwire import build, unifi
 from wardwire.lookup import Lookup
@@ -319,3 +321,49 @@ def test_notify_mail(tmp_path, monkeypatch):
     assert len(mails) == 2
     monkeypatch.setenv("SMTP_HOST", "-")
     assert load_config(d).smtp_host is None
+
+
+# ------------------------------------------------------------------ version / update check
+def test_version_parse_and_update_check(tmp_path, monkeypatch):
+    from wardwire import version as V
+    from wardwire.config import load_config
+    assert V.parse("0.10.0") > V.parse("0.9.9") and V.parse("v1.2") == (1, 2, 0, 0) and V.parse("junk") is None
+    assert V.read_version() == (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+    monkeypatch.setenv("WARDWIRE_DATA", str(tmp_path / "d"))
+    d = tmp_path / "c"
+    d.mkdir()
+    cfg = load_config(d)
+    served = {"body": b"99.0.0\n", "code": 200}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):  # noqa: N802
+            self.send_response(served["code"])
+            self.end_headers()
+            self.wfile.write(served["body"])
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/VERSION"
+    st = V.UpdateChecker(cfg, url=url).status()
+    assert st["update_available"] is True and st["latest"] == "99.0.0" and st["error"] is None
+    served["body"] = V.read_version().encode()
+    assert V.UpdateChecker(cfg, url=url).status()["update_available"] is False       # same version
+    served["body"] = b"<html>not a version</html>"
+    bad = V.UpdateChecker(cfg, url=url).status()
+    assert bad["error"] and bad["update_available"] is False                          # garbage is ignored
+    served["code"] = 404
+    assert V.UpdateChecker(cfg, url=url).status()["error"]
+    cfg.update_check = False
+    off = V.UpdateChecker(cfg, url=url).status()
+    assert off["enabled"] is False and "latest" not in off
+    srv.shutdown()
+
+
+def test_version_endpoint_needs_login(web):
+    web.app.updates.enabled = False                          # no network in tests
+    assert _get(web + "/api/version")[0] == 401
+    st, body, _ = _get(web + "/api/version", _login(web))
+    assert st == 200 and json.loads(body)["version"] == (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()

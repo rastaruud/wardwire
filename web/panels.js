@@ -107,8 +107,8 @@
   }
 
   async function loadPihole(force) {
-    if (!CFG || !CFG.pihole) { renderPihole({ enabled: false }); return; }
-    try { renderPihole(await api("/api/pihole" + (force ? "?refresh=1" : ""))); } catch (e) { if (e.message !== "auth") console.error(e); }
+    if (!CFG || !CFG.pihole) { renderPihole({ enabled: false }); document.dispatchEvent(new CustomEvent("ww:pihole", { detail: { enabled: false } })); return; }
+    try { const s = await api("/api/pihole" + (force ? "?refresh=1" : "")); renderPihole(s); document.dispatchEvent(new CustomEvent("ww:pihole", { detail: s })); } catch (e) { if (e.message !== "auth") console.error(e); }
   }
 
   // ------------------------------------------------------------------ settings
@@ -254,6 +254,7 @@
     e.target.value = "";
   });
 
+  document.addEventListener("ww:connections", async () => { CFG = await api("/api/config"); listNote(); loadPihole(true); });
   document.addEventListener("ww:data", () => { fillFeedActions(); if (CFG) listNote(); });
   document.addEventListener("ww:reload", () => { /* app.js polls data.json every minute; trigger an immediate refresh */ window.dispatchEvent(new Event("ww:refresh")); });
   document.addEventListener("ww:tab", (e) => {

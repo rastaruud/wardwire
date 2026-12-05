@@ -9,7 +9,7 @@ import sys
 import threading
 
 from . import build as buildmod
-from . import control
+from . import connections, control
 from . import fetch, unifi
 from .config import ConfigError, load_config
 from .parse import parse_feed
@@ -110,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Configuration error: {e}", file=sys.stderr)
         return 2
     cfg.ensure_dirs()
+    connections.apply(cfg)
     if a.command == "all":
         return cmd_all(cfg)
     if a.command == "run":

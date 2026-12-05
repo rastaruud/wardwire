@@ -69,6 +69,8 @@ The dashboard has six tabs: Overview, Pi-hole, Lookup, Feeds, Lists, Settings.
 
 **IPv6**: `ips-unifi6.txt` is always built; set `UNIFI_GROUP6` to sync it into an IPv6 group (same dry-run rule as IPv4).
 
+**Connections in the dashboard (0.5.0)**: Settings > Connections edits Pi-hole, mail, UniFi, tokens and notifications without touching Portainer. Saved values win over the environment; clearing one falls back to the Portainer value. They are stored in `state/connections.json` (mode 0600, not encrypted) and passwords are write-only. Each Pi-hole has its own app password unless nebula-sync copies it; the VIP needs none (the nodes' passwords are tried). The Pi-hole tab can pause blocking and run gravity (these change the Pi-holes and are written to the audit log). `WEBHOOK_URL` receives a JSON POST (`title`, `message`, `problems`) on the same events as the mail; `UPTIME_KUMA_URL` is a push-monitor URL that gets `status=up|down` after every build and Pi-hole check.
+
 ## Version and update check
 
 The dashboard footer shows `wardwire vX.Y.Z (commit)`. The version is the `VERSION` file; bump it in every ZIP you push (`ww-push.sh` prints it).

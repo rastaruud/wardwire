@@ -224,3 +224,62 @@ select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
 .rate i { display: block; height: 6px; background: var(--bar); border-radius: 3px; }
 
 .inline input[type="number"] { flex: 0 0 90px; width: 90px; }
+
+[hidden] { display: none !important; }
+.wc-hidden { display: none !important; }
+.spacer { flex: 1; }
+
+/* ---- customize ---- */
+.custpanel { position: fixed; right: 16px; top: 100px; z-index: 30; width: min(360px, calc(100vw - 32px)); max-height: 70vh; overflow: auto;
+  background: var(--surface); border: 1px solid var(--axis); border-radius: 10px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.custpanel h3 { margin: 12px 0 4px; font-size: 12.5px; color: var(--ink2); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.custpanel h3:first-of-type { margin-top: 4px; }
+.custpanel label { display: flex; gap: 10px; align-items: center; padding: 6px 0; cursor: pointer; }
+.custpanel input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+/* ---- Pi-hole controls, heatmap, dns test, connections ---- */
+.ctlrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--grid); }
+.ctlrow:last-child { border-bottom: 0; }
+.ctlrow b { min-width: 90px; }
+.gravout { margin: 4px 0 0; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; color: var(--ink2); }
+.heatrow { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
+.heat { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; }
+.heat i { display: block; height: 26px; border-radius: 4px; background: var(--nodata); }
+.heatlabels { display: grid; grid-template-columns: 90px 1fr; gap: 8px; font-size: 11px; color: var(--ink2); }
+.heatlabels div { display: flex; justify-content: space-between; }
+.dnsres { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
+.dnsres > div { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+.connform { display: grid; gap: 16px; }
+.connform fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px 12px; margin: 0; min-width: 0; }
+.connform legend { padding: 0 6px; font-weight: 600; font-size: 13px; }
+.connrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 12px; }
+.connrow .field input { width: 100%; }
+.src { font-size: 11px; color: var(--ink2); }
+.nohit { color: var(--warn); }
+
+/* ---- phones: bottom tab bar, single column, compact header ---- */
+@media (max-width: 700px) {
+  body { padding-bottom: 64px; }
+  .top { padding: 10px 14px; gap: 8px; }
+  #buildinfo, #account-link { display: none; }
+  main { padding: 12px 12px 4px; }
+  .tabs { position: fixed; top: auto; bottom: 0; left: 0; right: 0; z-index: 20; padding: 0; justify-content: space-around; gap: 0;
+    border-top: 1px solid var(--border); border-bottom: 0; background: var(--surface); overflow: visible; }
+  .tabs a { flex: 1; text-align: center; padding: 14px 2px 12px; font-size: 12.5px; border-bottom: 0; border-top: 3px solid transparent; }
+  .tabs a[aria-current="page"] { border-top-color: var(--accent); }
+  .tabs .spacer { display: none; }
+  #customize { position: fixed; right: 12px; bottom: 72px; z-index: 21; background: var(--surface); box-shadow: 0 2px 10px rgba(0,0,0,.35); border-radius: 999px; padding: 8px 14px; }
+  .custpanel { top: auto; bottom: 120px; right: 12px; left: 12px; width: auto; max-height: 60vh; }
+  .kpis { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .kpi .v { font-size: 24px; }
+  .grid { gap: 12px; }
+  .card { padding: 14px 12px; }
+  .lookup { flex-direction: column; } .lookup .btn { width: 100%; }
+  .nodegrid { grid-template-columns: repeat(2, 1fr); }
+  .heatrow, .heatlabels { grid-template-columns: 1fr; }
+  .feedform { grid-template-columns: 1fr 1fr; }
+  td, th { padding: 6px 5px; }
+  footer { padding-bottom: 80px; }
+  .btn, select, input, textarea { min-height: 40px; }
+}
+@media (min-width: 701px) and (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, 1fr); } }

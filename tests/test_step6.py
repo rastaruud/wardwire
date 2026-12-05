@@ -13,6 +13,18 @@ from http.server import ThreadingHTTPServer
 from test_wardwire import _get, _login, web  # noqa: F401  (web is a fixture)
 
 
+@pytest.fixture(autouse=True)
+def _isolate_env():
+    import os
+    from wardwire import connections
+    saved = dict(os.environ)
+    connections._env_before.clear()
+    yield
+    os.environ.clear()
+    os.environ.update(saved)
+    connections._env_before.clear()
+
+
 def _post(web, path, body, headers=None):
     h = {"Content-Type": "application/json", **(headers or {})}
     req = urllib.request.Request(web + path, method="POST", headers=h, data=json.dumps(body).encode())
@@ -97,7 +109,24 @@ class _FakePihole(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         n = int(self.headers.get("Content-Length") or 0)
-        pw = json.loads(self.rfile.read(n) or b"{}").get("password")
+        raw = json.loads(self.rfile.read(n) or b"{}")
+        if self.path == "/api/dns/blocking":
+            if self.headers.get("sid") != "SID1":
+                return self._send(401, {})
+            self.node["blocking"] = "enabled" if raw.get("blocking") else "disabled"
+            self.node["timer_seen"] = raw.get("timer")
+            return self._send(200, {"blocking": self.node["blocking"], "timer": raw.get("timer")})
+        if self.path.startswith("/api/action/gravity"):
+            if self.node.get("gravity_busy"):
+                return self._send(409, {})
+            body = b"[i] Neutrino emissions detected...\n[i] Number of gravity domains: 5\n"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            self.node["gravity_ran"] = True
+            return
+        pw = raw.get("password")
         if pw == self.node.get("password"):
             return self._send(200, {"session": {"valid": True, "sid": "SID1", "validity": 300}})
         self._send(401, {"session": {"valid": False, "sid": None}})
@@ -126,6 +155,10 @@ class _FakePihole(http.server.BaseHTTPRequestHandler):
             return self._send(200, {"domains": [{"domain": "evil.example", "count": 12}, {"domain": "ads.example", "count": 3}]})
         if p.startswith("/api/stats/top_clients"):
             return self._send(200, {"clients": [{"ip": "10.0.0.50", "name": "laptop", "count": 9}]})
+        if p.startswith("/api/history"):
+            return self._send(200, {"history": [{"timestamp": 3600 * 100 + i * 600, "total": 10, "blocked": i % 4} for i in range(12)]})
+        if p.startswith("/api/queries") and "status=GRAVITY" in p:
+            return self._send(200, {"queries": [{"domain": "ad1.tracker.example"}, {"domain": "evil.example"}]})
         if p.startswith("/api/queries"):
             return self._send(200, {"queries": [{"domain": "evil.example", "client": {"ip": "10.0.0.50", "name": "laptop"}}] * 6})
         self._send(404, {})
@@ -250,3 +283,133 @@ def test_lookup_reads_database_from_older_version(web, env):
     h = _login(web)
     st, body, _ = _get(web + "/api/lookup?q=1.2.3.4", h)
     assert st == 200 and json.loads(body)["verdict"] == "blocked"
+
+
+# ---------------------------------------------------------------- step 7
+
+def test_pihole_actions_extra_and_vip_password_fallback(cluster):
+    res = cluster.set_blocking("pi1", False, 5)
+    assert res == {"pi1": "ok"} and cluster.n1["blocking"] == "disabled" and cluster.n1["timer_seen"] == 300
+    assert cluster.set_blocking("all", True, None) == {"pi1": "ok", "pi2": "ok"} and cluster.n2["blocking"] == "enabled"
+    assert cluster.start_gravity("pi2") is True
+    for _ in range(50):
+        if not cluster.gravity_state["pi2"]["running"]:
+            break
+        import time; time.sleep(0.1)
+    assert "gravity domains" in cluster.gravity_state["pi2"]["output"] and cluster.n2["gravity_ran"]
+    cluster.n1["gravity_busy"] = True
+    cluster.start_gravity("pi1")
+    for _ in range(50):
+        if not cluster.gravity_state["pi1"]["running"]:
+            break
+        time.sleep(0.1)
+    assert "already in progress" in cluster.gravity_state["pi1"]["error"]
+    ex = cluster.extra(force=True)
+    assert len(ex["history"]["pi1"]) >= 1 and ex["history"]["pi1"][0]["total"] == 60
+    assert ex["sample_domains"] == 2
+    # VIP with a wrong password falls back to the node passwords
+    cluster.vip.password, cluster.vip._sid = "wrong", None
+    assert cluster.snapshot(force=True)["vip"]["holder"] == "pi1"
+
+
+def test_dnsprobe_with_fake_resolver():
+    import socket, struct
+    from wardwire import dnsprobe
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+
+    def serve():
+        for _ in range(4):
+            data, addr = sock.recvfrom(512)
+            qtype = struct.unpack(">H", data[-4:-2])[0]
+            qname_end = data.index(b"\x00", 12) + 1
+            question = data[12:qname_end + 4]
+            blocked = b"blocked" in data
+            ans = b""
+            if blocked and qtype == 1:
+                ans = b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 60, 4) + bytes(4)
+            elif not blocked and qtype == 1:
+                ans = b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 60, 4) + bytes([93, 184, 216, 34])
+            head = data[:2] + struct.pack(">HHHHH", 0x8180, 1, 1 if ans else 0, 0, 0)
+            sock.sendto(head + question + ans, addr)
+
+    threading.Thread(target=serve, daemon=True).start()
+    dnsprobe.PORT = port
+    try:
+        assert dnsprobe.probe("127.0.0.1", "blocked.example")["status"] == "blocked"
+        r = dnsprobe.probe("127.0.0.1", "fine.example")
+        assert r["status"] == "answer" and r["answers"] == ["93.184.216.34"]
+        dnsprobe.PORT = 9
+        assert dnsprobe.probe("127.0.0.1", "x.example", timeout=0.3)["status"] == "error"
+    finally:
+        dnsprobe.PORT = 53
+        sock.close()
+
+
+def test_connections_override_env_and_hide_secrets(env, monkeypatch):
+    from wardwire import connections
+    monkeypatch.setenv("PIHOLE_1_URL", "http://10.0.0.1")
+    monkeypatch.delenv("UNIFI_PASS", raising=False)
+    cfg = env.cfg
+    connections.update(cfg, {"PIHOLE_1_URL": "http://10.0.0.28", "UNIFI_PASS": "s3cret", "MAIL_TO": "a@example.org, b@example.org"})
+    import os
+    assert os.environ["PIHOLE_1_URL"] == "http://10.0.0.28" and os.environ["UNIFI_PASS"] == "s3cret"
+    assert cfg.mail_to == ["a@example.org", "b@example.org"]
+    d = connections.describe(cfg)
+    assert d["UNIFI_PASS"] == {"set": True, "source": "dashboard"} and "s3cret" not in json.dumps(d)
+    assert (cfg.state_dir / "connections.json").stat().st_mode & 0o077 == 0
+    connections.update(cfg, {"UNIFI_PASS": ""})                       # empty = unchanged
+    assert os.environ["UNIFI_PASS"] == "s3cret"
+    connections.update(cfg, {"UNIFI_PASS": "__clear__", "PIHOLE_1_URL": ""})
+    assert "UNIFI_PASS" not in os.environ and os.environ["PIHOLE_1_URL"] == "http://10.0.0.1"   # falls back to Portainer value
+    for bad in ({"PIHOLE_1_URL": "ftp://x"}, {"SMTP_PORT": "99999"}, {"MAIL_FROM": "nope"}, {"NOPE": "1"}):
+        with pytest.raises(connections.ConnectionsError):
+            connections.update(cfg, bad)
+
+
+def test_api_connections_blocking_dnstest(web, cluster):
+    h = _login(web)
+    web.app.pihole = cluster
+    st, res = _post(web, "/api/connections", {"values": {"LIST_TOKEN": "abc123", "PIHOLE_1_NAME": "main"}}, h)
+    assert st == 200 and res["connections"]["LIST_TOKEN"]["set"] is True
+    assert web.app.list_token == "abc123"
+    assert _get(web + "/lists/domains-ads.txt")[0] == 401
+    _post(web, "/api/connections", {"values": {"LIST_TOKEN": "__clear__"}}, h)
+    assert web.app.list_token == ""
+    assert _post(web, "/api/connections", {"values": {"SMTP_PORT": "x"}}, h)[0] == 400
+    web.app.pihole = cluster                                       # reload replaced it; restore the fake
+    st, res = _post(web, "/api/pihole/blocking", {"node": "all", "enabled": False, "minutes": 5}, h)
+    assert st == 200 and cluster.n1["blocking"] == "disabled"
+    st, res = _post(web, "/api/pihole/gravity", {"node": "pi1"}, h)
+    assert st == 200
+    st, res = _post(web, "/api/dnstest", {"name": "not a domain"}, h)
+    assert st == 400
+    st, body, _ = _get(web + "/api/pihole/extra", h)
+    assert st == 200 and "history" in json.loads(body)
+    st, res = _post(web, "/api/connections/test", {"what": "mail"}, h)
+    assert st == 200 and res["ok"] is False
+
+
+def test_webhook_and_kuma(monkeypatch):
+    from wardwire import notify
+    got = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_POST(self):  # noqa: N802
+            got.append(("POST", self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            self.send_response(200); self.end_headers()
+        def do_GET(self):  # noqa: N802
+            got.append(("GET", self.path, None))
+            self.send_response(200); self.end_headers()
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    monkeypatch.setenv("WEBHOOK_URL", base + "/hook")
+    monkeypatch.setenv("UPTIME_KUMA_URL", base + "/api/push/xyz?x=1")
+    assert notify.send_webhook("t", "m", ["p1"]) is True
+    assert notify.kuma_heartbeat(False, "bad thing") is True
+    assert got[0][2]["problems"] == ["p1"]
+    assert got[1][1].startswith("/api/push/xyz?x=1&status=down&msg=bad%20thing")
+    srv.shutdown()

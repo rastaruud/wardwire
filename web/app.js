@@ -207,10 +207,11 @@
       <td class="num">${f.enabled ? fmt(f.entries) : "–"}</td>
       <td>${rate}</td>
       <td class="num">${allow ? "–" : f.weight}</td>
+      <td data-hits="${esc(f.name)}"></td>
       <td>${f.enabled ? spark(f.trend) : ""}</td>
       <td class="actions" data-actions="${esc(f.name)}"></td></tr>`;
     }).join("");
-    $("feeds").innerHTML = `<thead><tr><th>Feed</th><th>Type</th><th>Status</th><th class="num">Entries</th><th>Unique</th><th class="num">Weight</th><th>Trend</th><th></th></tr></thead><tbody>${rows}</tbody>`;
+    $("feeds").innerHTML = `<thead><tr><th>Feed</th><th>Type</th><th>Status</th><th class="num">Entries</th><th>Unique</th><th class="num">Weight</th><th>Hits 24 h</th><th>Trend</th><th></th></tr></thead><tbody>${rows}</tbody>`;
   }
 
   function renderDelivery() {
@@ -407,15 +408,17 @@
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => D && renderAll());
 
   // ---------- Tabs (hash routing)
-  const TABS = ["overview", "pihole", "lookup", "feeds", "lists", "settings"];
+  const TABS = ["overview", "pihole", "feeds", "lists", "settings"];
   function showTab() {
     let name = (location.hash || "#overview").slice(1);
-    if (!TABS.includes(name)) name = "overview";
+    const wantLookup = name === "lookup" || name === "lookupcard";       // old links: the lookup lives on the overview now
+    if (wantLookup || !TABS.includes(name)) name = "overview";
     for (const p of document.querySelectorAll(".panel")) p.hidden = p.dataset.panel !== name;
     for (const a of document.querySelectorAll("#tabs a")) { if (a.dataset.tab === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
     document.title = `wardwire · ${name[0].toUpperCase()}${name.slice(1)}`;
     document.dispatchEvent(new CustomEvent("ww:tab", { detail: name }));
     if (name === "overview" && D) renderMap().catch(() => {});
+    if (wantLookup) setTimeout(() => $("q").focus(), 50);
   }
   addEventListener("hashchange", showTab);
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+- Lookup moved to the Overview. New **Customize** button: show or hide every widget (saved per browser).
+- Phone layout: bottom tab bar, two-column tiles, single-column cards.
+- **Connections** in Settings: Pi-hole 1/2 + VIP, mail, UniFi, tokens, webhook / Uptime Kuma, each with a Test button. Values saved there override the Portainer variables; passwords are never shown again.
+- Pi-hole tab: pause / enable blocking per node or all, run gravity, blocked-queries-per-hour heatmap, "Is it blocked?" DNS test against both nodes and the VIP.
+- VIP holder is found by trying the nodes' passwords, so no separate VIP password is needed.
+- Feeds: "Hits 24 h" column marks feeds that contributed no blocked query in the last 24 h (sample based).
+- Webhook (JSON POST) and Uptime Kuma push heartbeat next to the mail alerts.
+
 ## 0.4.0
 - Dashboard split into tabs: Overview, Pi-hole, Lookup, Feeds, Lists, Settings.
 - New muted colour scheme (grey surfaces, red/amber/teal/green tiles); selectable map palette.

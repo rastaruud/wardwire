@@ -40,7 +40,7 @@ class PiholeError(Exception):
 
 
 class Node:
-    def __init__(self, name: str, url: str, password: str, verify_tls: bool = True):
+    def __init__(self, name: str, url: str, password, verify_tls: bool = True):
         self.name, self.url, self.password = name, url.rstrip("/"), password
         self._ctx = _ctx(verify_tls)
         self._sid: str | None = None
@@ -59,19 +59,23 @@ class Node:
             return json.loads(raw) if raw else {}
 
     def _login(self) -> None:
-        if not self.password:                         # Pi-hole without password: no sid needed
+        if not self.password or (isinstance(self.password, (list, tuple)) and not any(self.password)):   # no password: no sid needed
             self._sid = ""
             return
-        try:
-            res = self._open("POST", "/api/auth", {"password": self.password})
-        except urllib.error.HTTPError as e:
-            if e.code in (400, 401, 403):
-                raise PiholeError("login rejected (wrong password? 2FA enabled? use an app password)") from e
-            raise PiholeError(f"login failed: HTTP {e.code}") from e
-        sess = res.get("session") or {}
-        if not sess.get("valid") or not sess.get("sid"):
-            raise PiholeError("login rejected (wrong password? 2FA enabled? use an app password)")
-        self._sid = sess["sid"]
+        # the VIP may land on either node, so it tries the password of each node
+        pws = self.password if isinstance(self.password, (list, tuple)) else [self.password]
+        for pw in pws:
+            try:
+                res = self._open("POST", "/api/auth", {"password": pw})
+            except urllib.error.HTTPError as e:
+                if e.code in (400, 401, 403):
+                    continue
+                raise PiholeError(f"login failed: HTTP {e.code}") from e
+            sess = res.get("session") or {}
+            if sess.get("valid") and sess.get("sid"):
+                self._sid = sess["sid"]
+                return
+        raise PiholeError("login rejected (wrong password? 2FA enabled? use an app password)")
 
     def get(self, path: str):
         with self._lock:
@@ -203,7 +207,10 @@ def nodes_from_env(env=None) -> tuple[list[Node], Node | None]:
         if url:
             nodes.append(Node(env.get(f"PIHOLE_{i}_NAME", f"pihole{i}"), url, env.get(f"PIHOLE_{i}_PASSWORD", common), verify))
     vip_url = env.get("PIHOLE_VIP_URL", "").strip()
-    vip = Node("vip", vip_url, env.get("PIHOLE_VIP_PASSWORD", common), verify) if vip_url else None
+    vip = None
+    if vip_url:       # the VIP sits on one of the nodes: start with the first node's password, fall back to the others
+        pw = env.get("PIHOLE_VIP_PASSWORD") or next((n.password for n in nodes if n.password), common)
+        vip = Node("vip", vip_url, pw, verify)
     return nodes, vip
 
 
@@ -324,6 +331,12 @@ class Cluster:
         vip_info: dict = {"configured": bool(self.vip), "holder": None}
         if self.vip:
             vs = self.vip.status(top=1)
+            if not vs["online"] and "login" in str(vs.get("error", "")):
+                for cand in {n.password for n in self.nodes if n.password and n.password != self.vip.password}:
+                    self.vip.password, self.vip._sid = cand, None
+                    vs = self.vip.status(top=1)
+                    if vs["online"]:
+                        break
             vip_info.update(url=self.vip.url, online=vs["online"], error=vs.get("error"), hostname=vs.get("hostname"))
             if vs["online"] and vs.get("hostname"):
                 same = [n["name"] for n in nodes if n["online"] and n.get("hostname") == vs["hostname"]]
@@ -397,35 +410,42 @@ def problems_from(snap: dict, hits_threshold: int = 5) -> list[str]:
 
 
 class Monitor(threading.Thread):
-    """Checks the Pi-holes every few minutes and mails when the set of problems changes."""
+    """Checks the Pi-holes every few minutes and mails (and calls the webhook) when the set of problems changes."""
 
-    def __init__(self, cfg, cluster: Cluster, interval: int = 300):
+    def __init__(self, cfg, get_cluster, interval: int = 300):
         super().__init__(daemon=True, name="pihole-monitor")
-        self.cfg, self.cluster, self.interval = cfg, cluster, interval
-        self.threshold = int(os.environ.get("PIHOLE_ALERT_HITS", "5") or 5)
+        self.cfg, self.get_cluster, self.interval = cfg, get_cluster, interval
         self.marker = cfg.state_dir / "pihole_alerts.json"
 
-    def run(self) -> None:
+    def check_once(self) -> list[str]:
         from . import notify
+        cluster = self.get_cluster()
+        if not cluster.enabled:
+            return []
+        threshold = int(os.environ.get("PIHOLE_ALERT_HITS", "5") or 5)
+        snap = cluster.snapshot(force=True)
+        probs = problems_from(snap, threshold)
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        digest = "\n".join(sorted(probs)) + ("|" + today if any("security" in p for p in probs) else "")
+        prev = None
+        if self.marker.exists():
+            try:
+                prev = json.loads(self.marker.read_text()).get("digest")
+            except (ValueError, OSError):
+                pass
+        if digest != prev and (probs or prev):
+            subject = "wardwire: Pi-hole problems" if probs else "wardwire: Pi-hole all clear"
+            body = ("\n".join(f"- {p}" for p in probs)) if probs else "All Pi-hole checks are healthy again."
+            notify.send_webhook(subject, body, probs)
+            if self.cfg.smtp_host and self.cfg.mail_from and self.cfg.mail_to:
+                notify.send_mail(self.cfg, subject, body)
+            self.marker.write_text(json.dumps({"digest": digest}))
+        return probs
+
+    def run(self) -> None:
         while True:
             try:
-                snap = self.cluster.snapshot(force=True)
-                probs = problems_from(snap, self.threshold)
-                today = time.strftime("%Y-%m-%d", time.gmtime())
-                # the daily date makes a persistent problem re-notify at most once a day
-                digest = "\n".join(sorted(probs)) + ("|" + today if any("security" in p for p in probs) else "")
-                prev = None
-                if self.marker.exists():
-                    try:
-                        prev = json.loads(self.marker.read_text()).get("digest")
-                    except (ValueError, OSError):
-                        pass
-                if digest != prev and (probs or prev):
-                    if self.cfg.smtp_host and self.cfg.mail_from and self.cfg.mail_to:
-                        subject = "wardwire: Pi-hole problems" if probs else "wardwire: Pi-hole all clear"
-                        body = ("\n".join(f"- {p}" for p in probs)) if probs else "All Pi-hole checks are healthy again."
-                        notify.send_mail(self.cfg, subject, body)
-                    self.marker.write_text(json.dumps({"digest": digest}))
+                self.check_once()
             except Exception:
                 log.exception("Pi-hole monitor failed")
             time.sleep(self.interval)

@@ -4,7 +4,14 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
+import os
 import smtplib
+import urllib.parse
+import urllib.request
+import urllib.error
+import urllib.parse
+import urllib.request
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
@@ -25,6 +32,67 @@ def send_mail(cfg: Config, subject: str, body: str) -> None:
         s.send_message(msg)  # deliberately no STARTTLS/login: internal relay
 
 
+def send_webhook(title: str, message: str, problems: list[str] | None = None) -> bool:
+    """POST JSON to WEBHOOK_URL (if set). Returns True when delivered or nothing configured."""
+    url = os.environ.get("WEBHOOK_URL", "").strip()
+    if not url:
+        return True
+    body = json.dumps({"source": "wardwire", "title": title, "message": message, "problems": problems or []}).encode()
+    req = urllib.request.Request(url, data=body, method="POST",
+                                 headers={"Content-Type": "application/json", "Title": title.encode("ascii", "replace").decode()})
+    try:
+        with urllib.request.urlopen(req, timeout=10):
+            return True
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        log.warning("Webhook failed: %s", e)
+        return False
+
+
+def heartbeat(ok: bool, msg: str = "") -> None:
+    """Uptime Kuma push monitor: GET <url>?status=up|down&msg=..."""
+    url = os.environ.get("UPTIME_KUMA_URL", "").strip()
+    if not url:
+        return
+    sep = "&" if "?" in url else "?"
+    full = f"{url}{sep}status={'up' if ok else 'down'}&msg={urllib.parse.quote(msg[:200] or 'OK')}"
+    try:
+        with urllib.request.urlopen(full, timeout=10):
+            pass
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        log.warning("Uptime Kuma heartbeat failed: %s", e)
+
+
+def send_webhook(title: str, message: str, problems: list[str] | None = None) -> bool:
+    """POST {"title","message","problems"} as JSON to WEBHOOK_URL (works with n8n, Home Assistant, Gotify proxies ...)."""
+    url = os.environ.get("WEBHOOK_URL", "").strip()
+    if not url:
+        return False
+    body = json.dumps({"title": title, "message": message, "problems": problems or [], "source": "wardwire"}).encode()
+    req = urllib.request.Request(url, data=body, method="POST",
+                                 headers={"Content-Type": "application/json", "Title": title.encode("ascii", "replace").decode()})
+    try:
+        urllib.request.urlopen(req, timeout=10).read(1000)
+        return True
+    except Exception as e:
+        log.warning("Webhook failed: %s", e)
+        return False
+
+
+def kuma_heartbeat(ok: bool, msg: str = "") -> bool:
+    """Uptime Kuma 'push' monitor: GET <url>?status=up|down&msg=..."""
+    url = os.environ.get("UPTIME_KUMA_URL", "").strip()
+    if not url:
+        return False
+    sep = "&" if "?" in url else "?"
+    full = f"{url}{sep}status={'up' if ok else 'down'}&msg={urllib.parse.quote(msg[:200] or ('OK' if ok else 'problems'))}"
+    try:
+        urllib.request.urlopen(full, timeout=10).read(1000)
+        return True
+    except Exception as e:
+        log.warning("Uptime Kuma push failed: %s", e)
+        return False
+
+
 def notify_if_changed(cfg: Config, problems: list[str]) -> None:
     marker = cfg.state_dir / "last_notified.json"
     digest = hashlib.sha256("\n".join(sorted(problems)).encode()).hexdigest()
@@ -34,8 +102,11 @@ def notify_if_changed(cfg: Config, problems: list[str]) -> None:
             prev = json.loads(marker.read_text()).get("digest")
         except (ValueError, OSError):
             prev = None
+    heartbeat(not problems, f"{len(problems)} problems" if problems else "OK")
     if digest == prev:
         return
+    send_webhook("wardwire: problems" if problems else "wardwire: all clear",
+                 "\n".join(problems[:30]) if problems else "All feeds and lists are healthy again.", problems)
     if not (cfg.smtp_host and cfg.mail_from and cfg.mail_to):
         marker.write_text(json.dumps({"digest": digest}))
         return

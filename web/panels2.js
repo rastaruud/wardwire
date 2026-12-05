@@ -1,0 +1,211 @@
+"use strict";
+// Customize, Pi-hole controls / heatmap / DNS test, feed hits and the Connections form.
+(() => {
+  const { $, esc, fmt, ago } = window.WW;
+  async function api(path, body) {
+    const opt = { credentials: "same-origin" };
+    if (body !== undefined) Object.assign(opt, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch(path, opt);
+    if (r.status === 401) { location.href = "/login"; throw new Error("auth"); }
+    let j = {};
+    try { j = await r.json(); } catch {}
+    if (!r.ok && r.status !== 409) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  }
+
+  // ------------------------------------------------------------------ Customize
+  const KEY = "ww-hidden";
+  const hiddenSet = () => { try { return new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch { return new Set(); } };
+  function applyWidgets() {
+    const h = hiddenSet();
+    for (const el of document.querySelectorAll("[data-widget]")) el.classList.toggle("wc-hidden", h.has(el.dataset.widget));
+  }
+  function buildPanel() {
+    const h = hiddenSet(), groups = {};
+    for (const el of document.querySelectorAll("[data-widget]")) {
+      const tab = el.closest(".panel").dataset.panel;
+      (groups[tab] = groups[tab] || []).push([el.dataset.widget, el.dataset.label]);
+    }
+    const titles = { overview: "Overview", pihole: "Pi-hole" };
+    $("custpanel").innerHTML = `<div class="row between"><b>Show on the dashboard</b><button class="btn ghost small" id="cust-all" type="button">Show all</button></div>` +
+      Object.entries(groups).map(([tab, ws]) => `<h3>${esc(titles[tab] || tab)}</h3>` +
+        ws.map(([id, label]) => `<label><input type="checkbox" data-cw="${esc(id)}" ${h.has(id) ? "" : "checked"}> ${esc(label)}</label>`).join("")).join("") +
+      `<p class="muted small" style="margin-top:10px">Saved in this browser only.</p>`;
+  }
+  $("customize").addEventListener("click", () => {
+    const p = $("custpanel");
+    const open = p.hidden;
+    if (open) buildPanel();
+    p.hidden = !open;
+    $("customize").setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("click", (e) => {
+    const p = $("custpanel");
+    if (!p.hidden && !e.target.closest("#custpanel, #customize")) { p.hidden = true; $("customize").setAttribute("aria-expanded", "false"); }
+    if (e.target.id === "cust-all") { try { localStorage.removeItem(KEY); } catch {} applyWidgets(); buildPanel(); }
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("custpanel").hidden = true; $("customize").setAttribute("aria-expanded", "false"); } });
+  document.addEventListener("change", (e) => {
+    const c = e.target.closest("[data-cw]");
+    if (!c) return;
+    const h = hiddenSet();
+    if (c.checked) h.delete(c.dataset.cw); else h.add(c.dataset.cw);
+    try { localStorage.setItem(KEY, JSON.stringify([...h])); } catch {}
+    applyWidgets();
+  });
+  applyWidgets();
+  document.addEventListener("ww:data", applyWidgets);
+
+  // ------------------------------------------------------------------ Pi-hole controls
+  let PH = null, GRAV = {};
+  const tabHash = () => location.hash === "#pihole";
+
+  function controls() {
+    const el = $("ph-controls");
+    if (!PH || !PH.enabled) { el.innerHTML = `<p class="muted small">Pi-hole connection is not configured.</p>`; return; }
+    const row = (name, label, online) => {
+      const g = GRAV[name] || {};
+      return `<div class="ctlrow"><b>${esc(label)}</b>
+        <button class="btn ghost small" data-pause="${esc(name)}" data-min="5" ${online ? "" : "disabled"} type="button">Pause 5 min</button>
+        <button class="btn ghost small" data-pause="${esc(name)}" data-min="30" ${online ? "" : "disabled"} type="button">Pause 30 min</button>
+        <button class="btn ghost small danger" data-pause="${esc(name)}" data-min="0" ${online ? "" : "disabled"} type="button">Disable</button>
+        <button class="btn ghost small" data-resume="${esc(name)}" ${online ? "" : "disabled"} type="button">Enable</button>
+        ${name === "all" ? "" : `<button class="btn ghost small" data-gravity="${esc(name)}" ${online && !g.running ? "" : "disabled"} type="button">${g.running ? "Updating gravity …" : "Update gravity"}</button>`}
+        ${g.error ? `<span class="crit small">✕ ${esc(g.error)}</span>` : ""}
+        ${g.output && !g.running ? `<details><summary class="small">Last gravity output</summary><pre class="gravout">${esc(g.output)}</pre></details>` : ""}</div>`;
+    };
+    el.innerHTML = row("all", "All nodes", PH.nodes.some((n) => n.online)) + PH.nodes.map((n) => row(n.name, n.name, n.online)).join("") + `<div id="ph-ctl-msg" class="small ${lastMsg[1]}" aria-live="polite">${esc(lastMsg[0])}</div>`;
+  }
+  let lastMsg = ["", "muted"];
+  const msg = (t, c) => { lastMsg = [t, c || "muted"]; const m = $("ph-ctl-msg"); if (m) { m.textContent = t; m.className = "small " + lastMsg[1]; } };
+
+  async function refreshGravity() {
+    try { GRAV = await api("/api/pihole/gravity"); controls(); if (Object.values(GRAV).some((g) => g.running)) setTimeout(refreshGravity, 3000); } catch {}
+  }
+
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    try {
+      if (b.dataset.pause != null && b.dataset.pause !== "") {
+        const mins = +b.dataset.min;
+        if (!confirm(mins ? `Pause blocking on ${b.dataset.pause} for ${mins} minutes?` : `Disable blocking on ${b.dataset.pause} until you enable it again?`)) return;
+        const r = await api("/api/pihole/blocking", { node: b.dataset.pause, enabled: false, minutes: mins });
+        msg("Blocking paused: " + Object.entries(r.result).map(([k, v]) => `${k} ${v}`).join(", "), "ok");
+        document.dispatchEvent(new Event("ww:pihole-refresh"));
+      } else if (b.dataset.resume) {
+        const r = await api("/api/pihole/blocking", { node: b.dataset.resume, enabled: true });
+        msg("Blocking enabled: " + Object.entries(r.result).map(([k, v]) => `${k} ${v}`).join(", "), "ok");
+        document.dispatchEvent(new Event("ww:pihole-refresh"));
+      } else if (b.dataset.gravity) {
+        if (!confirm(`Run gravity (pihole -g) on ${b.dataset.gravity}? This downloads all adlists and can take a minute.`)) return;
+        const r = await api("/api/pihole/gravity", { node: b.dataset.gravity });
+        msg(r.ok ? "Gravity started." : "Gravity is already running.", r.ok ? "ok" : "warn");
+        setTimeout(refreshGravity, 800);
+      }
+    } catch (er) { if (er.message !== "auth") msg(er.message, "crit"); }
+  });
+  document.addEventListener("ww:pihole-refresh", async () => { window.dispatchEvent(new Event("ww:phrefresh")); });
+
+  // ------------------------------------------------------------------ heatmap + feed hits
+  async function loadExtra() {
+    let x;
+    try { x = await api("/api/pihole/extra"); } catch { return; }
+    const names = Object.keys(x.history || {});
+    const all = names.flatMap((n) => x.history[n].map((h) => h.blocked));
+    const max = Math.max(1, ...all);
+    const now = Math.floor(Date.now() / 3600000) * 3600;
+    const hours = Array.from({ length: 24 }, (_, i) => now - (23 - i) * 3600);
+    $("ph-heat").innerHTML = names.length ? names.map((n) => {
+      const by = Object.fromEntries(x.history[n].map((h) => [h.hour, h]));
+      return `<div class="heatrow"><b>${esc(n)}</b><div class="heat" role="img" aria-label="Blocked queries per hour for ${esc(n)}">${hours.map((h) => {
+        const c = by[h]; const v = c ? c.blocked : 0;
+        const label = `${new Date(h * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}: ${fmt(v)} blocked of ${fmt(c ? c.total : 0)}`;
+        return `<i data-tip="${esc(label)}" style="${c ? `background:${window.WW.ramp(Math.sqrt(v / max))}` : ""}"></i>`;
+      }).join("")}</div></div>`;
+    }).join("") + `<div class="heatlabels"><span></span><div><span>24 h ago</span><span>now</span></div></div>` : `<p class="muted small">No data (Pi-hole not configured or not reachable).</p>`;
+    hits(x);
+  }
+  let LASTX = null;
+  function hits(x) {
+    if (x) LASTX = x;
+    x = LASTX;
+    const D = window.WW.getData();
+    if (!x || !D) return;
+    const enough = x.sample_domains >= 50;
+    for (const td of document.querySelectorAll("[data-hits]")) {
+      const f = D.feeds.find((z) => z.name === td.dataset.hits);
+      if (!f || !f.enabled || f.kind !== "domain" || !x.sample_domains) { td.textContent = ""; continue; }
+      const n = x.feed_hits[f.name] || 0;
+      td.innerHTML = n ? `${fmt(n)}` : (enough ? `<span class="nohit" data-tip="None of ${fmt(x.sample_domains)} blocked domains of the last 24 h came from this feed (sample, not proof)"><b aria-hidden="true">!</b> none</span>` : "<span class=\"muted\">–</span>");
+    }
+  }
+  document.addEventListener("ww:data", () => hits());
+
+  // ------------------------------------------------------------------ DNS test
+  $("dnstest-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const out = $("dnstest-out"), q = $("dnstest-q").value.trim();
+    if (!q) return;
+    out.innerHTML = `<span class="muted">Asking …</span>`;
+    try {
+      const r = await api("/api/dnstest", { name: q });
+      const label = { blocked: ["✕", "blocked (0.0.0.0)", "crit"], answer: ["✓", "resolves", "ok"], nxdomain: ["!", "NXDOMAIN (blocked or does not exist)", "warn"], empty: ["–", "empty answer", "muted"], error: ["!", "no answer", "warn"] };
+      out.innerHTML = `<div class="dnsres">${r.results.map((x) => { const [i, t, c] = label[x.status] || ["?", x.status, "muted"];
+        return `<div><b>${esc(x.name)}</b> <span class="muted small">${esc(x.server)}</span><div class="${c}"><b aria-hidden="true">${i}</b> ${esc(t)}</div>${x.answers && x.answers.length ? `<div class="small mono">${x.answers.map(esc).join(", ")}</div>` : ""}${x.error ? `<div class="small muted">${esc(x.error)}</div>` : ""}</div>`; }).join("") || "<p class=\"muted small\">Pi-hole connection is not configured.</p>"}</div>`;
+    } catch (er) { out.innerHTML = `<span class="crit">✕ ${esc(er.message)}</span>`; }
+  });
+
+  // ------------------------------------------------------------------ Connections
+  const GROUPS = [
+    ["Pi-hole 1", "pihole1", [["PIHOLE_1_NAME", "Name"], ["PIHOLE_1_URL", "URL (http://10.0.0.28)"], ["PIHOLE_1_PASSWORD", "App password", true]]],
+    ["Pi-hole 2", "pihole2", [["PIHOLE_2_NAME", "Name"], ["PIHOLE_2_URL", "URL (http://10.0.0.29)"], ["PIHOLE_2_PASSWORD", "App password", true]]],
+    ["Virtual IP", "vip", [["PIHOLE_VIP_URL", "URL (http://10.0.0.8)"]]],
+    ["Mail alerts", "mail", [["SMTP_HOST", "SMTP host"], ["SMTP_PORT", "Port"], ["MAIL_FROM", "Sender"], ["MAIL_TO", "Recipient(s)"]]],
+    ["UniFi", "unifi", [["UNIFI_URL", "URL"], ["UNIFI_USER", "User"], ["UNIFI_PASS", "Password", true], ["UNIFI_SITE", "Site"], ["UNIFI_GROUP", "IPv4 group"], ["UNIFI_GROUP6", "IPv6 group (optional)"], ["UNIFI_DRY_RUN", "Dry run (true/false)"]]],
+    ["Tokens", null, [["LIST_TOKEN", "List token (lists need ?token=...)", true], ["METRICS_TOKEN", "Metrics token (enables /metrics)", true]]],
+    ["Notifications", "webhook", [["WEBHOOK_URL", "Webhook URL (JSON POST)", true], ["UPTIME_KUMA_URL", "Uptime Kuma push URL", true]]],
+  ];
+  const ph = (k, secret, c) => secret ? (c[k].set ? "set (leave empty to keep)" : "not set") : "";
+  async function loadConnections() {
+    let c;
+    try { c = await api("/api/connections"); } catch { return; }
+    $("conn-form").innerHTML = GROUPS.map(([title, test, fields]) => `<fieldset><legend>${esc(title)}</legend><div class="connrow">${fields.map(([k, label, secret]) =>
+      `<label class="field">${esc(label)}<input type="${secret ? "password" : "text"}" data-conn="${k}" autocomplete="off" spellcheck="false" value="${secret ? "" : esc(c[k].value || "")}" placeholder="${esc(ph(k, secret, c))}">
+        <span class="src">${esc(c[k].source === "dashboard" ? "set here" : c[k].source === "environment" ? "from Portainer" : "not set")}${secret && c[k].set ? ` · <a href="#" data-clear="${k}">clear</a>` : ""}</span></label>`).join("")}</div>
+      <div class="inline"><button class="btn small" data-save-conn="${esc(title)}" type="button">Save</button>${test ? `<button class="btn ghost small" data-test="${test}" type="button">Test</button>` : ""}<span class="small muted" data-connmsg="${esc(title)}" aria-live="polite"></span></div></fieldset>`).join("");
+  }
+  document.addEventListener("click", async (e) => {
+    const clr = e.target.closest("[data-clear]");
+    if (clr) { e.preventDefault(); try { await api("/api/connections", { values: { [clr.dataset.clear]: "__clear__" } }); await loadConnections(); document.dispatchEvent(new Event("ww:connections")); } catch (er) { alert(er.message); } return; }
+    const s = e.target.closest("[data-save-conn]");
+    const t = e.target.closest("[data-test]");
+    if (!s && !t) return;
+    const fs = e.target.closest("fieldset");
+    const m = fs.querySelector("[data-connmsg]");
+    const say = (x, c) => { m.textContent = x; m.className = "small " + (c || "muted"); };
+    try {
+      if (s) {
+        const values = {};
+        for (const i of fs.querySelectorAll("[data-conn]")) values[i.dataset.conn] = i.value;
+        await api("/api/connections", { values });
+        await loadConnections();
+        const m2 = document.querySelector(`[data-connmsg="${CSS.escape(s.dataset.saveConn)}"]`);
+        if (m2) { m2.textContent = "Saved and applied."; m2.className = "small ok"; }
+        document.dispatchEvent(new Event("ww:connections"));
+      } else {
+        say("Testing …");
+        const r = await api("/api/connections/test", { what: t.dataset.test });
+        say(r.ok ? "✓ " + r.message : "✕ " + r.error, r.ok ? "ok" : "crit");
+      }
+    } catch (er) { if (er.message !== "auth") say(er.message, "crit"); }
+  });
+
+  window.addEventListener("ww:phrefresh", () => { /* panels.js refreshes on its own timer; force an immediate refresh */ const b = $("ph-refresh"); if (b) b.click(); });
+  document.addEventListener("ww:pihole", (e) => { PH = e.detail; controls(); });
+  document.addEventListener("ww:tab", (e) => {
+    if (e.detail === "pihole") { loadExtra(); refreshGravity(); }
+    if (e.detail === "feeds") loadExtra();
+    if (e.detail === "settings") loadConnections();
+  });
+})();

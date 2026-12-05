@@ -23,7 +23,7 @@ import hmac
 import os
 import time
 
-from . import audit as auditmod, control, feedtest, pihole as piholemod, settings as settingsmod
+from . import audit as auditmod, connections, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, settings as settingsmod
 from .auth import SESSION_TTL, Auth, AuthError
 from .config import Config
 from .lookup import Lookup
@@ -34,6 +34,7 @@ log = logging.getLogger("wardwire.web")
 LIST_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*\.txt$")
 STATIC_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 COOKIE = "wardwire_session"
+DOMAIN_OK = re.compile(r"^(?=.{1,253}$)([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z0-9-]{2,63}$")
 MAX_BODY = 64 * 1024
 CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
        "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -47,13 +48,22 @@ class App:
         self.updates = UpdateChecker(cfg)
         self.auth = Auth(cfg.state_dir / "auth.db", require_mfa=cfg.require_mfa)
         self.audit = auditmod.Audit(cfg.state_dir / "audit.jsonl")
-        nodes, vip = piholemod.nodes_from_env()
-        self.pihole = piholemod.Cluster(nodes, vip, cfg.public_dir)
-        self.list_token = os.environ.get("LIST_TOKEN", "").strip()
-        self.metrics_token = os.environ.get("METRICS_TOKEN", "").strip()
+        self._monitor = None
+        self.reload_connections()
         self.changelog_file = Path(os.environ.get("WARDWIRE_CHANGELOG", Path(__file__).resolve().parents[2] / "CHANGELOG.md"))
         self._fetch_lock = threading.Lock()
         self._fetch_file = cfg.state_dir / "fetches.json"
+
+    def reload_connections(self) -> None:
+        """(Re)read Pi-hole / token settings after the dashboard changed them."""
+        connections.apply(self.cfg)
+        nodes, vip = piholemod.nodes_from_env()
+        self.pihole = piholemod.Cluster(nodes, vip, self.cfg.public_dir)
+        self.list_token = os.environ.get("LIST_TOKEN", "").strip()
+        self.metrics_token = os.environ.get("METRICS_TOKEN", "").strip()
+        if os.environ.get("PIHOLE_MONITOR", "true").lower() not in ("0", "false", "no") and self._monitor is None:
+            self._monitor = piholemod.Monitor(self.cfg, lambda: self.pihole)
+            self._monitor.start()
 
     def record_fetch(self, filename: str, client: str, status: int) -> None:
         with self._fetch_lock:
@@ -299,6 +309,12 @@ def make_handler(app: App):
             if path == "/api/pihole":
                 snap = app.pihole.snapshot(force=bool(q.get("refresh")))
                 self._json(200, snap)
+            elif path == "/api/pihole/extra":
+                self._json(200, app.pihole.extra(force=bool(q.get("refresh"))) if app.pihole.enabled else {"history": {}, "feed_hits": {}, "sample_domains": 0})
+            elif path == "/api/pihole/gravity":
+                self._json(200, dict(app.pihole.gravity_state))
+            elif path == "/api/connections":
+                self._json(200, connections.describe(cfg))
             elif path == "/api/settings":
                 self._json(200, settingsmod.describe(cfg))
             elif path == "/api/settings/export":
@@ -436,18 +452,105 @@ def make_handler(app: App):
                     url = settingsmod.check_url(str(b.get("url", "")))
                     kind = str(b.get("kind", "domain"))
                     return self._json(200, feedtest.test_feed(cfg, url, kind))
+                if path == "/api/connections":
+                    vals = b.get("values")
+                    if not isinstance(vals, dict):
+                        raise connections.ConnectionsError("values missing")
+                    connections.update(cfg, vals)
+                    app.reload_connections()
+                    app.audit.log("connections", user, ip, "changed: " + ", ".join(sorted(k for k, v in vals.items() if v != "")))
+                    return self._json(200, {"ok": True, "connections": connections.describe(cfg)})
+                if path == "/api/connections/test":
+                    return self._json(200, self._conn_test(str(b.get("what", ""))))
+                if path == "/api/pihole/blocking":
+                    mins = int(b.get("minutes") or 0) or None
+                    res = app.pihole.set_blocking(str(b.get("node", "all")), bool(b.get("enabled")), mins)
+                    app.audit.log("pihole-blocking", user, ip, f"{b.get('node')} enabled={bool(b.get('enabled'))} minutes={mins}")
+                    return self._json(200, {"ok": True, "result": res})
+                if path == "/api/pihole/gravity":
+                    started = app.pihole.start_gravity(str(b.get("node", "")))
+                    app.audit.log("pihole-gravity", user, ip, str(b.get("node")), ok=started)
+                    return self._json(200 if started else 409, {"ok": started, "error": None if started else "already running"})
+                if path == "/api/dnstest":
+                    return self._json(200, self._dnstest(str(b.get("name", ""))))
                 if path == "/api/sessions/revoke":
                     ok = auth.revoke(s["user_id"], str(b.get("id", "")), self._token())
                     app.audit.log("session-revoke", user, ip, ok=ok)
                     return self._json(200 if ok else 404, {"ok": ok})
                 return self._json(404, {"error": "Unknown endpoint"})
-            except settingsmod.SettingsError as e:
+            except (settingsmod.SettingsError, connections.ConnectionsError, piholemod.PiholeError) as e:
                 return self._json(400, {"error": str(e)})
             except AuthError as e:
                 return self._json(e.status, {"error": e.message})
             except Exception:
                 log.exception("api endpoint failed: %s", path)
                 return self._json(500, {"error": "Internal error"})
+
+        def _conn_test(self, what: str) -> dict:
+            try:
+                if what in ("pihole1", "pihole2", "vip"):
+                    nodes, vip = piholemod.nodes_from_env()
+                    node = vip if what == "vip" else (nodes[int(what[-1]) - 1] if len(nodes) >= int(what[-1]) and nodes[int(what[-1]) - 1].url else None)
+                    if what == "pihole2" and len(nodes) == 1:
+                        node = None
+                    if node is None:
+                        return {"ok": False, "error": "not configured"}
+                    if what == "vip":                        # the VIP may sit on either node: try each password
+                        cands = [node.password] + [n.password for n in nodes if n.password != node.password]
+                        for pw in dict.fromkeys(cands):
+                            node.password, node._sid = pw, None
+                            st = node.status(top=1)
+                            if st["online"]:
+                                break
+                    else:
+                        st = node.status(top=1)
+                    if not st["online"]:
+                        return {"ok": False, "error": st.get("error", "offline")}
+                    return {"ok": True, "message": f"{st.get('hostname')} · Pi-hole {st['version']['core']} · blocking {st['blocking']}"}
+                if what == "mail":
+                    if not (cfg.smtp_host and cfg.mail_from and cfg.mail_to):
+                        return {"ok": False, "error": "SMTP host, sender and recipient are required"}
+                    notifymod.send_mail(cfg, "wardwire: test mail", "This is a test message from the wardwire dashboard.")
+                    return {"ok": True, "message": f"sent to {', '.join(cfg.mail_to)}"}
+                if what == "unifi":
+                    from . import unifi as unifimod
+                    env = os.environ
+                    if not env.get("UNIFI_URL"):
+                        return {"ok": False, "error": "not configured"}
+                    c = unifimod.Client(env["UNIFI_URL"], env.get("UNIFI_USER", ""), env.get("UNIFI_PASS", ""),
+                                        env.get("UNIFI_SITE", "default"), env.get("UNIFI_VERIFY_TLS", "true"))
+                    names = {g.get("name"): g.get("group_type") for g in c.groups()}
+                    want = [env.get("UNIFI_GROUP", "wardwire")] + ([env["UNIFI_GROUP6"]] if env.get("UNIFI_GROUP6") else [])
+                    missing = [g for g in want if g not in names]
+                    if missing:
+                        return {"ok": False, "error": "logged in, but group not found: " + ", ".join(missing)}
+                    return {"ok": True, "message": "logged in, group(s) found: " + ", ".join(want)}
+                if what == "webhook":
+                    ok = notifymod.send_webhook("wardwire: test", "Test message from the dashboard")
+                    k = notifymod.kuma_heartbeat(True, "test") if os.environ.get("UPTIME_KUMA_URL") else None
+                    if not ok and k is None:
+                        return {"ok": False, "error": "no webhook / Uptime Kuma URL configured or not reachable"}
+                    return {"ok": bool(ok or k), "message": "webhook " + ("ok" if ok else "-") + (", Uptime Kuma " + ("ok" if k else "failed") if k is not None else "")}
+            except Exception as e:                           # a test must never crash the server
+                log.exception("connection test failed: %s", what)
+                return {"ok": False, "error": str(getattr(e, "reason", e))[:200]}
+            return {"ok": False, "error": "unknown test"}
+
+        def _dnstest(self, name: str) -> dict:
+            name = name.strip().lower().rstrip(".")
+            if not DOMAIN_OK.match(name):
+                raise connections.ConnectionsError("Enter a domain name")
+            servers = []
+            nodes, vip = piholemod.nodes_from_env()
+            for n in nodes + ([vip] if vip else []):
+                host = urlparse(n.url).hostname
+                if host:
+                    servers.append((n.name, host))
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=max(1, len(servers))) as ex:
+                res = list(ex.map(lambda s: dnsprobe.probe(s[1], name, timeout=2.0), servers))
+            out = [{"name": nm, **r} for (nm, _), r in zip(servers, res)]
+            return {"name": name, "results": out}
 
         def _need(self, *states: str) -> dict:
             s = self._session()
@@ -532,8 +635,6 @@ def serve(cfg: Config, host: str = "0.0.0.0", port: int = 8080) -> None:
     if app.auth.needs_setup():
         log.warning("FIRST START: open /setup in your browser and create the admin user. "
                     "Setup code: %s", app.auth.setup_code())
-    if app.pihole.enabled and os.environ.get("PIHOLE_MONITOR", "true").lower() not in ("0", "false", "no"):
-        piholemod.Monitor(cfg, app.pihole).start()
     httpd = ThreadingHTTPServer((host, port), make_handler(app))
     log.info("wardwire %s - web on %s:%d", app.updates.version, host, port)
     try:

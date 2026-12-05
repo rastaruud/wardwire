@@ -265,6 +265,26 @@ class Auth:
             c.execute("UPDATE sessions SET state=?, expires=? WHERE token_hash=?",
                       (state, now + SESSION_TTL[state], _tok_hash(token)))
 
+    def sessions(self, user_id: int, current: str | None) -> list[dict]:
+        now = int(time.time())
+        cur = _tok_hash(current) if current else ""
+        with self._db() as c:
+            rows = c.execute("SELECT token_hash, state, created, expires FROM sessions WHERE user_id=? AND expires>? ORDER BY created DESC",
+                             (user_id, now)).fetchall()
+        return [{"id": r["token_hash"][:16], "state": r["state"], "created": r["created"], "expires": r["expires"],
+                 "current": r["token_hash"] == cur} for r in rows]
+
+    def revoke(self, user_id: int, sid: str, current: str | None) -> bool:
+        if not sid or len(sid) < 8:
+            return False
+        cur = _tok_hash(current) if current else ""
+        with self._db() as c:
+            row = c.execute("SELECT token_hash FROM sessions WHERE user_id=? AND token_hash LIKE ?", (user_id, sid + "%")).fetchone()
+            if not row or row["token_hash"] == cur:
+                return False
+            c.execute("DELETE FROM sessions WHERE token_hash=?", (row["token_hash"],))
+        return True
+
     def logout(self, token: str | None) -> None:
         if token:
             with self._db() as c:

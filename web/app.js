@@ -10,15 +10,21 @@
   let overlapKind = "domain";
   let geoNames = null, geoTopo = null;
 
-  // ---------- Theme and colour ramp (blue, magnitude)
-  const DARK_RAMP = ["#0e3d7e", "#1757ac", "#257de0", "#519ced", "#84b9f3", "#b6d5f8"];   // low -> high
-  const LIGHT_RAMP = ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"];
+  // ---------- Theme and colour ramps (single hue, low -> high; the dark set gets brighter with magnitude)
+  const RAMPS = {
+    red:   { dark: ["#5e3331", "#8c4743", "#bd5f59", "#e07f78", "#f6a8a2"], light: ["#f6dad8", "#e7a7a2", "#cf6f69", "#a8423f", "#6e2220"] },
+    amber: { dark: ["#54421f", "#82642a", "#b58a38", "#dbaa4d", "#f3cf86"], light: ["#f7e6c4", "#ebc87c", "#cf9d3a", "#9a6b12", "#5e3f06"] },
+    teal:  { dark: ["#1f4742", "#2d6b63", "#3f9487", "#63b8aa", "#97dacd"], light: ["#cfece6", "#8dcfc3", "#4fa79a", "#2f7f72", "#164b43"] },
+    blue:  { dark: ["#243a55", "#365a85", "#4d80b8", "#79a6d6", "#abcbec"], light: ["#d6e5f6", "#9dc0e6", "#6598cd", "#3d6fa5", "#1f4470"] },
+  };
+  let paletteName = "red";
+  try { const p = localStorage.getItem("ww-palette"); if (p && RAMPS[p]) paletteName = p; } catch {}
   const isDark = () => {
     const t = document.documentElement.dataset.theme;
     return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   };
-  const ramp = (t) => d3.interpolateRgbBasis(isDark() ? DARK_RAMP : LIGHT_RAMP)(Math.max(0, Math.min(1, t)));
-  const textOn = (t) => (isDark() ? (t > 0.62 ? "#0b0b0b" : "#efefef") : (t > 0.5 ? "#ffffff" : "#191919"));
+  const ramp = (t) => d3.interpolateRgbBasis(RAMPS[paletteName][isDark() ? "dark" : "light"])(Math.max(0, Math.min(1, t)));
+  const textOn = (t) => (isDark() ? (t > 0.45 ? "#1a1b1e" : "#e4e5e7") : (t > 0.55 ? "#ffffff" : "#1d1e20"));
 
   // ---------- Time
   const zone = (iso) => new Date(iso).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "long" });
@@ -99,12 +105,12 @@
   function renderKpis() {
     const g = D.geo.available, t = D.totals;
     const k = [
-      [fmt(t.ip_indicators), "IP entries blocked"],
-      [fmt(t.domains), "Domains blocked"],
-      [g ? fmt(t.countries) : "–", g ? "Countries" : "Countries (no geo database)"],
-      [g ? fmt(t.networks) : "–", g ? "Hosting networks" : "Hosting networks (no geo database)"],
+      ["red", fmt(t.ip_indicators), "IP entries blocked"],
+      ["amber", fmt(t.domains), "Domains blocked"],
+      ["teal", g ? fmt(t.countries) : "–", g ? "Countries" : "Countries (no geo database)"],
+      ["green", g ? fmt(t.networks) : "–", g ? "Hosting networks" : "Hosting networks (no geo database)"],
     ];
-    $("kpis").innerHTML = k.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${esc(l)}</div></div>`).join("");
+    $("kpis").innerHTML = k.map(([c, v, l]) => `<div class="kpi tile ${c}"><div class="v">${v}</div><div class="l">${esc(l)}</div></div>`).join("");
   }
 
   async function ensureGeoAssets() {
@@ -188,14 +194,23 @@
   }
 
   function renderFeeds() {
-    const rows = D.feeds.map((f) => `<tr>
+    const maxU = Math.max(1, ...D.feeds.map((f) => f.unique || 0));
+    const rows = D.feeds.map((f) => {
+      const allow = f.kind.startsWith("allow_");
+      const share = f.entries ? Math.round(100 * (f.unique || 0) / f.entries) : 0;
+      const rate = allow || !f.enabled || !f.entries ? "" :
+        `<span class="rate" data-tip="${esc(`${fmt(f.unique)} entries (${share} %) are in no other feed`)}"><i style="width:${(100 * (f.unique || 0) / maxU).toFixed(0)}%"></i></span>${fmt(f.unique)} <span class="muted small">(${share} %)</span>`;
+      return `<tr>
       <td><b>${esc(f.name)}</b>${f.detail ? `<div class="det">${esc(f.detail)}</div>` : ""}</td>
       <td>${esc(f.kind.replace("allow_", "allow "))}${f.kind === "domain" ? ` · ${esc(catLabel(f.category))}` : ""}</td>
       <td>${stateBadge(f.state)}</td>
       <td class="num">${f.enabled ? fmt(f.entries) : "–"}</td>
-      <td class="num">${f.kind.startsWith("allow_") ? "–" : f.weight}</td>
-      <td>${f.enabled ? spark(f.trend) : ""}</td></tr>`).join("");
-    $("feeds").innerHTML = `<thead><tr><th>Feed</th><th>Type</th><th>Status</th><th class="num">Entries</th><th class="num">Weight</th><th>Trend</th></tr></thead><tbody>${rows}</tbody>`;
+      <td>${rate}</td>
+      <td class="num">${allow ? "–" : f.weight}</td>
+      <td>${f.enabled ? spark(f.trend) : ""}</td>
+      <td class="actions" data-actions="${esc(f.name)}"></td></tr>`;
+    }).join("");
+    $("feeds").innerHTML = `<thead><tr><th>Feed</th><th>Type</th><th>Status</th><th class="num">Entries</th><th>Unique</th><th class="num">Weight</th><th>Trend</th><th></th></tr></thead><tbody>${rows}</tbody>`;
   }
 
   function renderDelivery() {
@@ -268,7 +283,7 @@
     const reg = r.registrar ? esc(r.registrar) + (r.registrar_iana_id ? ` <span class="muted">(IANA ${esc(r.registrar_iana_id)})</span>` : "") : `<span class="muted">not published by the registry</span>`;
     return `<div class="intel"><h3>${esc(title)}</h3>${kv([
       ["Domain", `<code>${esc(r.domain)}</code>`], ["Registrar", reg],
-      ["Registered", r.created ? esc(day(r.created)) : ""], ["Expires", r.expires ? esc(day(r.expires)) : ""],
+      ["Registered", r.created ? esc(day(r.created)) + ageBadge(r.created) : ""], ["Expires", r.expires ? esc(day(r.expires)) : ""],
       ["Status", (r.status || []).map(esc).join(", ")], ["Name servers", (r.nameservers || []).map((n) => `<code>${esc(n)}</code>`).join(" ")],
     ])}</div>`;
   }
@@ -317,19 +332,54 @@
     if (r.type === "ip" && r.geo && (r.geo.cc || r.geo.asn)) {
       h += `<p class="small muted">Location: ${esc((geoNames && geoNames.names[r.geo.cc]) || r.geo.cc || "?")} · Network: ${r.geo.asn ? "AS" + esc(r.geo.asn) : "?"} ${esc(r.geo.org || "")}</p>`;
     }
+    h += explainHtml(r);
     const m = r.matches || [];
     if (m.length) {
-      h += `<div class="scroll"><table><thead><tr><th>Entry</th><th>Category</th><th class="num">Score</th><th>Listed by</th><th>Status</th></tr></thead><tbody>${m.map((x) => {
+      h += `<div class="scroll"><table><thead><tr><th>Entry</th><th>Category</th><th class="num">Score</th><th>Listed by</th>${r.type === "ip" ? "<th>First / last seen</th>" : ""}<th>Status</th></tr></thead><tbody>${m.map((x) => {
         const val = x.value || x.network;
         const st = { blocked: "blocked", allowlisted: "allowlist: " + (x.note || ""), below_min: "below min score" }[x.status] || x.status;
         return `<tr><td><code>${esc(val)}</code>${x.exact === false ? ` <span class="muted small">(parent domain)</span>` : ""}</td>
           <td>${esc(x.category ? catLabel(x.category) : "IPs")}</td><td class="num">${x.score}</td>
-          <td>${x.feeds.map((f) => `<span class="tag">${esc(f)}</span>`).join("")}</td><td>${esc(st)}</td></tr>`;
+          <td>${x.feeds.map((f) => `<span class="tag">${esc(f)}</span>`).join("")}</td>${r.type === "ip" ? `<td class="small">${esc(x.first_seen || "–")} / ${esc(x.last_seen || "–")}</td>` : ""}<td>${esc(st)}</td></tr>`;
       }).join("")}</tbody></table></div>`;
     }
     if ((r.allow || []).length) h += `<p class="small muted">Allowlist: ${r.allow.map((a) => esc(a.value || a.network) + " (" + esc(a.source) + ")").join(", ")}</p>`;
     if (r.truncated) h += `<p class="small muted">There are more matches; the first 50 are shown.</p>`;
-    out.innerHTML = h + intelHtml(r);
+    out.innerHTML = h + actionsHtml(r) + intelHtml(r);
+    document.dispatchEvent(new CustomEvent("ww:lookup", { detail: r }));
+  }
+
+  // why is it (not) blocked: score arithmetic in words
+  function explainHtml(r) {
+    const exact = (r.matches || []).find((x) => x.exact !== false);
+    if (!exact) return "";
+    const w = Object.fromEntries((D.feeds || []).map((f) => [f.name, f.weight]));
+    const parts = exact.feeds.map((f) => `${esc(f)} (${w[f] ?? "?"})`).join(" + ");
+    const cat = exact.category || "ips";
+    const min = (D.min_score || {})[cat] ?? 1;
+    let txt;
+    if (exact.status === "blocked") txt = `Score ${exact.score} = ${parts}; category <b>${esc(catLabel(cat))}</b> blocks from ${min}.`;
+    else if (exact.status === "below_min") txt = `Score ${exact.score} = ${parts}, but category <b>${esc(catLabel(cat))}</b> needs at least ${min}.`;
+    else txt = `Listed by ${parts}, but allowlisted (${esc(exact.note)}).`;
+    return `<div class="explain"><b>Why:</b> ${txt}</div>`;
+  }
+
+  function ageBadge(created) {
+    if (!created) return "";
+    const days = Math.floor((Date.now() - new Date(created).getTime()) / 86400000);
+    if (!(days >= 0)) return "";
+    const [cls, ic, txt] = days < 30 ? ["crit", "!", `very new (${days} days)`] : days < 180 ? ["warn", "!", `young (${Math.round(days / 30)} months)`] : ["ok", "✓", `${(days / 365).toFixed(1)} years old`];
+    return ` <span class="badge-age ${cls}"><b aria-hidden="true">${ic}</b> ${esc(txt)}</span>`;
+  }
+
+  function actionsHtml(r) {
+    if (r.type !== "domain" && !(r.type === "ip")) return "";
+    const q = esc(r.query);
+    const buttons = [];
+    if (r.verdict === "blocked") buttons.push(`<button class="btn ghost small" data-allow="${q}" type="button">False positive: always allow</button>`);
+    if (r.type === "domain" && r.verdict !== "blocked") buttons.push(`<button class="btn ghost small" data-block="${q}" type="button">Always block this</button>`);
+    if (r.type === "ip" && r.verdict === "blocked") {/* allow only */}
+    return buttons.length ? `<div class="inline" id="lk-actions">${buttons.join("")}<span class="small muted" id="lk-msg"></span></div>` : "";
   }
   $("lookupform").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q) doLookup(q); });
   document.addEventListener("click", (e) => { const a = e.target.closest("[data-ex]"); if (a) { e.preventDefault(); $("q").value = a.dataset.ex; doLookup(a.dataset.ex); } });
@@ -356,10 +406,31 @@
   try { const t = localStorage.getItem("ww-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => D && renderAll());
 
+  // ---------- Tabs (hash routing)
+  const TABS = ["overview", "pihole", "lookup", "feeds", "lists", "settings"];
+  function showTab() {
+    let name = (location.hash || "#overview").slice(1);
+    if (!TABS.includes(name)) name = "overview";
+    for (const p of document.querySelectorAll(".panel")) p.hidden = p.dataset.panel !== name;
+    for (const a of document.querySelectorAll("#tabs a")) { if (a.dataset.tab === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+    document.title = `wardwire · ${name[0].toUpperCase()}${name.slice(1)}`;
+    document.dispatchEvent(new CustomEvent("ww:tab", { detail: name }));
+    if (name === "overview" && D) renderMap().catch(() => {});
+  }
+  addEventListener("hashchange", showTab);
+
+  $("palette").value = paletteName;
+  $("palette").addEventListener("change", (e) => {
+    paletteName = e.target.value;
+    try { localStorage.setItem("ww-palette", paletteName); } catch {}
+    if (D) renderAll();
+  });
+
   async function renderAll() {
     renderHeader(); renderKpis(); renderCorro(); renderOverlap(); renderAsnTld();
     renderFeeds(); renderDelivery(); renderChanges(); renderExamples(); renderFooter();
     try { await renderMap(); } catch (e) { $("map").innerHTML = `<p class="muted small">Map could not be loaded: ${esc(e.message)}</p>`; }
+    document.dispatchEvent(new CustomEvent("ww:data", { detail: D }));
   }
 
   async function load() {
@@ -377,6 +448,9 @@
       $("status").className = "chip crit"; $("status").innerHTML = `<b>✕</b> Error while loading/rendering`;
     }
   }
+  window.WW = { $, esc, fmt, ago, zone, bars: (...a) => bars(...a), catLabel, getData: () => D, doLookup: (q) => doLookup(q), ramp: (t) => ramp(t), isDark: () => isDark() };
+  addEventListener("ww:refresh", () => load());
+  showTab();
   load();
   renderVersion();
   setInterval(renderVersion, 3600000);

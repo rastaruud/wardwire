@@ -50,7 +50,10 @@ class Lookup:
             if m == self._mtime:
                 return True
             con = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
-            rows = con.execute("SELECT network, score, feeds, status, note, cc, asn, org FROM ips").fetchall()
+            try:
+                rows = con.execute("SELECT network, score, feeds, status, note, cc, asn, org, first_seen, last_seen FROM ips").fetchall()
+            except sqlite3.OperationalError:          # database written by an older version: no first/last seen yet
+                rows = [r + (None, None) for r in con.execute("SELECT network, score, feeds, status, note, cc, asn, org FROM ips")]
             self._nets = [(ipaddress.ip_network(r[0], strict=False), r) for r in rows]
             self._allow_nets = [(ipaddress.ip_network(n, strict=False), s)
                                 for n, s in con.execute("SELECT network, source FROM allow_nets")]
@@ -111,7 +114,8 @@ class Lookup:
         for n, r in self._nets:
             if n.version == net.version and n.overlaps(net):
                 hits.append({"network": r[0], "score": r[1], "feeds": r[2].split(","), "status": r[3],
-                             "note": r[4], "cc": r[5], "asn": r[6], "org": r[7]})
+                             "note": r[4], "cc": r[5], "asn": r[6], "org": r[7],
+                             "first_seen": r[8], "last_seen": r[9]})
         allow = [{"network": str(a), "source": s} for a, s in self._allow_nets
                  if a.version == net.version and a.overlaps(net)]
         statuses = {h["status"] for h in hits}

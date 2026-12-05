@@ -15,7 +15,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY src ./src
 COPY web ./web
 COPY config ./config
-COPY VERSION ./VERSION
+COPY VERSION CHANGELOG.md ./
 # build commit for the footer; declared late so a new commit does not invalidate the pip layer above
 ARG GIT_SHA=
 ENV WARDWIRE_COMMIT=${GIT_SHA}

@@ -69,7 +69,7 @@ def compute(cfg, results, domains, ips, nonglobal, files, geo, geo_status, state
         feeds.append({
             "name": r.feed.name, "kind": r.feed.kind, "category": r.feed.category,
             "weight": r.feed.weight, "enabled": r.feed.enabled, "state": r.state, "detail": r.detail,
-            "entries": len(r.entries), "trend": hist,
+            "entries": len(r.entries), "unique": getattr(r, "unique", 0), "trend": hist,
         })
 
     return {
@@ -99,6 +99,7 @@ def compute(cfg, results, domains, ips, nonglobal, files, geo, geo_status, state
             "tlds": [{"tld": k, "count": v} for k, v in tld.most_common(10)],
         },
         "feeds": feeds,
+        "min_score": dict(cfg.min_score),
         "overlap": {"ip": _overlap(results, True), "domain": _overlap(results, False)},
         "files": files,
         "clients": cfg.clients,

@@ -57,6 +57,18 @@ Set values in Portainer, not in the YAML file.
 Note: Portainer passes the values on as container environment, so `docker inspect` shows them. That is usually fine on a LAN,
 but do not reuse the UniFi password anywhere else.
 
+## Dashboard tabs, settings and Pi-hole status
+
+The dashboard has six tabs: Overview, Pi-hole, Lookup, Feeds, Lists, Settings.
+
+**Settings tab / Feeds tab**: add, disable or remove feeds (with a *Test download* that shows the entry count and how many would be new), always-allow and always-block lists, minimum score per category, export/import and *Rebuild now*. Everything is stored in `state/settings.json` (volume) and layered over `feeds.yaml`; YAML feeds can be disabled but not deleted. The allowlist always wins over blocks. A custom block list ends up in `domains-custom.txt`; a new category gets its own `domains-<category>.txt` that you add to Pi-hole yourself.
+
+**Pi-hole status**: set `PIHOLE_1_URL`, `PIHOLE_2_URL`, `PIHOLE_VIP_URL`, `PIHOLE_PASSWORD` (create an *app password* in Pi-hole: Settings > Web interface / API). Only read requests are made. The VIP holder is detected by comparing the host name answered on the VIP with the nodes, so the two Pi-holes need different host names. A background check mails when a node/VIP is down, blocking is off, nodes drift apart, or a client hits `PIHOLE_ALERT_HITS` (default 5) security-listed domains in 24 h (`PIHOLE_MONITOR=false` disables it). This was written against the official Pi-hole v6 API spec and tested with a fake server, not yet against your real Pi-holes.
+
+**Tokens**: `LIST_TOKEN` makes `/lists/*` require `?token=...` (add it to the URLs in Pi-hole/UniFi). `METRICS_TOKEN` enables `/metrics` (Prometheus, `Authorization: Bearer ...` or `?token=`).
+
+**IPv6**: `ips-unifi6.txt` is always built; set `UNIFI_GROUP6` to sync it into an IPv6 group (same dry-run rule as IPv4).
+
 ## Version and update check
 
 The dashboard footer shows `wardwire vX.Y.Z (commit)`. The version is the `VERSION` file; bump it in every ZIP you push (`ww-push.sh` prints it).

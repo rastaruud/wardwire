@@ -1,7 +1,8 @@
 """Small HTTP server (LAN only): dashboard with login, lists for Pi-hole/UniFi, look-up API.
 
 Public (no login):  /lists/*.txt, /healthz, /static/*, /login, /setup, /auth/* (the login flow itself)
-Needs a login:      /, /account, /data.json, /api/lookup
+Needs a login:      /, /account, /data.json, /api/*  (lookup, pihole, settings, audit, sessions, ...)
+Optional tokens:    LIST_TOKEN protects /lists/*, METRICS_TOKEN enables /metrics
 """
 from __future__ import annotations
 
@@ -18,6 +19,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import hmac
+import os
+import time
+
+from . import audit as auditmod, control, feedtest, pihole as piholemod, settings as settingsmod
 from .auth import SESSION_TTL, Auth, AuthError
 from .config import Config
 from .lookup import Lookup
@@ -40,6 +46,12 @@ class App:
         self.netinfo = NetInfo(cfg.rdap_url, cfg.user_agent)
         self.updates = UpdateChecker(cfg)
         self.auth = Auth(cfg.state_dir / "auth.db", require_mfa=cfg.require_mfa)
+        self.audit = auditmod.Audit(cfg.state_dir / "audit.jsonl")
+        nodes, vip = piholemod.nodes_from_env()
+        self.pihole = piholemod.Cluster(nodes, vip, cfg.public_dir)
+        self.list_token = os.environ.get("LIST_TOKEN", "").strip()
+        self.metrics_token = os.environ.get("METRICS_TOKEN", "").strip()
+        self.changelog_file = Path(os.environ.get("WARDWIRE_CHANGELOG", Path(__file__).resolve().parents[2] / "CHANGELOG.md"))
         self._fetch_lock = threading.Lock()
         self._fetch_file = cfg.state_dir / "fetches.json"
 
@@ -69,6 +81,43 @@ class App:
                 pass
         data["fetches"] = fetches
         return json.dumps(data, separators=(",", ":")).encode()
+
+    def metrics_text(self) -> str:
+        p = self.cfg.public_dir / "data.json"
+        out = ["# HELP wardwire_info Build information", "# TYPE wardwire_info gauge"]
+        from . import __version__
+        out.append(f'wardwire_info{{version="{__version__}"}} 1')
+        if p.exists():
+            d = json.loads(p.read_text(encoding="utf-8"))
+            try:
+                gen = dt.datetime.fromisoformat(d["generated"]).timestamp()
+                out += ["# TYPE wardwire_last_build_timestamp_seconds gauge", f"wardwire_last_build_timestamp_seconds {gen:.0f}",
+                        "# TYPE wardwire_build_duration_seconds gauge", f"wardwire_build_duration_seconds {d.get('duration_s', 0)}"]
+            except (KeyError, ValueError):
+                pass
+            out.append("# TYPE wardwire_list_entries gauge")
+            for f in d.get("files", []):
+                out.append(f'wardwire_list_entries{{file="{f["file"]}"}} {f.get("entries", 0)}')
+            out.append("# TYPE wardwire_feed_entries gauge")
+            out.append("# TYPE wardwire_feed_ok gauge")
+            for f in d.get("feeds", []):
+                if not f.get("enabled", True):
+                    continue
+                out.append(f'wardwire_feed_entries{{feed="{f["name"]}"}} {f.get("entries", 0)}')
+                out.append(f'wardwire_feed_ok{{feed="{f["name"]}"}} {1 if f.get("state") in ("ok",) else 0}')
+            out += ["# TYPE wardwire_problems gauge", f"wardwire_problems {len(d.get('problems', []))}"]
+        if self.pihole.enabled:
+            snap = self.pihole.snapshot()
+            out.append("# TYPE wardwire_pihole_up gauge")
+            for n in snap.get("nodes", []):
+                out.append(f'wardwire_pihole_up{{node="{n["name"]}"}} {1 if n["online"] else 0}')
+                if n["online"]:
+                    out.append(f'wardwire_pihole_blocked_percent{{node="{n["name"]}"}} {n["percent_blocked"]}')
+                    out.append(f'wardwire_pihole_gravity_domains{{node="{n["name"]}"}} {n["gravity"]}')
+            holder = (snap.get("vip") or {}).get("holder")
+            for n in snap.get("nodes", []):
+                out.append(f'wardwire_pihole_vip_holder{{node="{n["name"]}"}} {1 if n["name"] == holder else 0}')
+        return "\n".join(out) + "\n"
 
     def ip_brief(self, ip: str) -> dict:
         r = self.lookup.query(ip)
@@ -201,7 +250,11 @@ def make_handler(app: App):
                 return self._healthz()
             if path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
+            if path == "/metrics":
+                return self._metrics(url)
             if path.startswith("/lists/"):
+                if app.list_token and not self._token_ok(app.list_token, url):
+                    return self._send(401, b"token required", "text/plain")
                 return self._list(path[len("/lists/"):])
             if path.startswith("/static/"):
                 return self._static_file(path[len("/static/"):])
@@ -216,6 +269,8 @@ def make_handler(app: App):
                 return self._send(200, app.status_json(), "application/json", {"Cache-Control": "no-store"})
             if path == "/api/version":
                 return self._json(200, app.updates.status())
+            if path.startswith("/api/") and self._api_get(path, url):
+                return
             if path == "/api/lookup":
                 q = (parse_qs(url.query).get("q") or [""])[0]
                 res = app.full_lookup(q)
@@ -223,6 +278,50 @@ def make_handler(app: App):
             self._send(404, b"not found", "text/plain")
 
         do_HEAD = do_GET  # noqa: N815
+
+        def _token_ok(self, want: str, url) -> bool:
+            got = (parse_qs(url.query).get("token") or [""])[0]
+            hdr = self.headers.get("Authorization") or ""
+            if hdr.lower().startswith("bearer "):
+                got = got or hdr[7:].strip()
+            return bool(got) and hmac.compare_digest(got, want)
+
+        def _metrics(self, url):
+            if not app.metrics_token:
+                return self._send(404, b"not found", "text/plain")
+            if not self._token_ok(app.metrics_token, url):
+                return self._send(401, b"token required", "text/plain")
+            self._send(200, app.metrics_text().encode(), "text/plain; version=0.0.4", {"Cache-Control": "no-store"})
+
+        def _api_get(self, path: str, url) -> bool:
+            s = self._session()
+            q = parse_qs(url.query)
+            if path == "/api/pihole":
+                snap = app.pihole.snapshot(force=bool(q.get("refresh")))
+                self._json(200, snap)
+            elif path == "/api/settings":
+                self._json(200, settingsmod.describe(cfg))
+            elif path == "/api/settings/export":
+                self._json(200, settingsmod.export_json(cfg), extra={"Content-Disposition": 'attachment; filename="wardwire-settings.json"'})
+            elif path == "/api/audit":
+                self._json(200, {"events": app.audit.recent(200)})
+            elif path == "/api/sessions":
+                self._json(200, {"sessions": auth.sessions(s["user_id"], self._token())})
+            elif path == "/api/changelog":
+                try:
+                    txt = app.changelog_file.read_text(encoding="utf-8")
+                except OSError:
+                    txt = ""
+                self._json(200, {"text": txt})
+            elif path == "/api/control":
+                self._json(200, control.snapshot())
+            elif path == "/api/config":
+                self._json(200, {"pihole": app.pihole.enabled, "lists_token": bool(app.list_token),
+                                 "metrics": bool(app.metrics_token), "mail": bool(cfg.smtp_host and cfg.mail_to),
+                                 "unifi": bool(os.environ.get("UNIFI_URL")), "user": s["username"]})
+            else:
+                return False
+            return True
 
         def _page(self, path: str):
             s = self._session()
@@ -293,18 +392,62 @@ def make_handler(app: App):
         # ------------------------------------------------------------ POST (auth API only)
         def do_POST(self):  # noqa: N802
             path = urlparse(self.path).path
+            ip = self.client_address[0]
+            if path.startswith("/api/"):
+                return self._api_post(path, ip)
             if not path.startswith("/auth/"):
                 return self._send(404, b"not found", "text/plain")
-            ip = self.client_address[0]
             try:
                 body = self._body()
-                self._auth_post(path[len("/auth/"):], body, ip)
+                name = path[len("/auth/"):]
+                self._auth_post(name, body, ip)
+                if name in ("login", "login/totp", "passkey/verify", "logout", "setup", "password", "totp/disable"):
+                    app.audit.log(name, str(body.get("username", "")), ip)
             except AuthError as e:
+                if path in ("/auth/login", "/auth/login/totp", "/auth/passkey/verify", "/auth/setup", "/auth/password"):
+                    app.audit.log(path[len("/auth/"):], str(body.get("username", "")) if isinstance(locals().get("body"), dict) else "", ip, e.message, ok=False)
                 extra = {"Retry-After": str(e.retry_after)} if e.retry_after else None
                 self._json(e.status, {"error": e.message}, extra=extra)
             except Exception:
                 log.exception("auth endpoint failed: %s", path)
                 self._json(500, {"error": "Internal error"})
+
+        def _api_post(self, path: str, ip: str) -> None:
+            try:
+                s = self._need("full")
+                b = self._body()
+                user = s["username"]
+                if path == "/api/settings":
+                    op = str(b.get("op", ""))
+                    res = settingsmod.update(cfg, op, b)
+                    app.audit.log("settings", user, ip, f"{op} {(', '.join(map(str, b['items'])) if isinstance(b.get('items'), list) else str(b.get('name') or b.get('category') or ''))[:120]}")
+                    if b.get("rebuild"):
+                        control.request_rebuild()
+                    return self._json(200, {"ok": True, "settings": settingsmod.describe(cfg)})
+                if path == "/api/settings/import":
+                    settingsmod.import_json(cfg, b.get("data"))
+                    app.audit.log("settings", user, ip, "import")
+                    return self._json(200, {"ok": True, "settings": settingsmod.describe(cfg)})
+                if path == "/api/rebuild":
+                    app.audit.log("rebuild", user, ip)
+                    control.request_rebuild()
+                    return self._json(200, {"ok": True, **control.snapshot()})
+                if path == "/api/feedtest":
+                    url = settingsmod.check_url(str(b.get("url", "")))
+                    kind = str(b.get("kind", "domain"))
+                    return self._json(200, feedtest.test_feed(cfg, url, kind))
+                if path == "/api/sessions/revoke":
+                    ok = auth.revoke(s["user_id"], str(b.get("id", "")), self._token())
+                    app.audit.log("session-revoke", user, ip, ok=ok)
+                    return self._json(200 if ok else 404, {"ok": ok})
+                return self._json(404, {"error": "Unknown endpoint"})
+            except settingsmod.SettingsError as e:
+                return self._json(400, {"error": str(e)})
+            except AuthError as e:
+                return self._json(e.status, {"error": e.message})
+            except Exception:
+                log.exception("api endpoint failed: %s", path)
+                return self._json(500, {"error": "Internal error"})
 
         def _need(self, *states: str) -> dict:
             s = self._session()
@@ -389,6 +532,8 @@ def serve(cfg: Config, host: str = "0.0.0.0", port: int = 8080) -> None:
     if app.auth.needs_setup():
         log.warning("FIRST START: open /setup in your browser and create the admin user. "
                     "Setup code: %s", app.auth.setup_code())
+    if app.pihole.enabled and os.environ.get("PIHOLE_MONITOR", "true").lower() not in ("0", "false", "no"):
+        piholemod.Monitor(cfg, app.pihole).start()
     httpd = ThreadingHTTPServer((host, port), make_handler(app))
     log.info("wardwire %s - web on %s:%d", app.updates.version, host, port)
     try:

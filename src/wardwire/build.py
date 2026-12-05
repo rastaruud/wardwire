@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import fetch, geo as geomod, notify, stats
+from . import fetch, geo as geomod, notify, settings as settingsmod, stats
 from .config import Config, Feed, IP_CATEGORY
 from .parse import parse_feed
 
@@ -35,6 +35,7 @@ class FeedResult:
     entries: set = field(default_factory=set)
     state: str = "ok"          # ok | cached | rejected | error | disabled
     detail: str = ""
+    unique: int = 0            # entries that no other feed of the same kind contains
 
     @property
     def problem(self) -> bool:
@@ -210,10 +211,49 @@ def ip_lines(nets: list) -> list[str]:
     return [canon_net(n) for n in nets]
 
 
+# --------------------------------------------------------------------------- Rating / first-seen
+
+def compute_unique(results: list[FeedResult]) -> None:
+    """Rating: how many entries does each feed contribute that no other feed has?"""
+    for kind in ("domain", "ip"):
+        sel = [r for r in results if r.feed.kind == kind and r.entries]
+        counts: dict[str, int] = {}
+        for r in sel:
+            for e in r.entries:
+                counts[e] = counts.get(e, 0) + 1
+        for r in sel:
+            r.unique = sum(1 for e in r.entries if counts[e] == 1)
+
+
+SEEN_KEEP_DAYS = 90
+
+
+def update_seen(cfg: Config, current: list[str], now: dt.datetime) -> dict:
+    """first/last time each blocked IP entry was in the feeds (kept 90 days after it vanished)."""
+    p = cfg.state_dir / "ip_seen.json"
+    seen: dict = {}
+    if p.exists():
+        try:
+            seen = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError:
+            seen = {}
+    stamp = now.strftime("%Y-%m-%d")
+    for e in current:
+        rec = seen.get(e)
+        if rec:
+            rec[1] = stamp
+        else:
+            seen[e] = [stamp, stamp]
+    cutoff = (now - dt.timedelta(days=SEEN_KEEP_DAYS)).strftime("%Y-%m-%d")
+    seen = {k: v for k, v in seen.items() if v[1] >= cutoff}
+    atomic_write(p, json.dumps(seen, separators=(",", ":")))
+    return seen
+
+
 # --------------------------------------------------------------------------- SQLite for lookup
 
 def write_lookup_db(cfg: Config, domains: dict[str, list[Scored]], ips: list[Scored],
-                    geo: geomod.Geo, allow_domains: dict[str, str], allow_nets: list) -> None:
+                    geo: geomod.Geo, allow_domains: dict[str, str], allow_nets: list, seen: dict | None = None) -> None:
     tmp = cfg.public_dir / "lookup.db.tmp"
     if tmp.exists():
         tmp.unlink()
@@ -222,7 +262,7 @@ def write_lookup_db(cfg: Config, domains: dict[str, list[Scored]], ips: list[Sco
         """
         CREATE TABLE domains(value TEXT, category TEXT, score INT, feeds TEXT, status TEXT, note TEXT);
         CREATE TABLE ips(network TEXT, version INT, score INT, feeds TEXT, status TEXT, note TEXT,
-                         cc TEXT, asn INT, org TEXT);
+                         cc TEXT, asn INT, org TEXT, first_seen TEXT, last_seen TEXT);
         CREATE TABLE allow_domains(value TEXT, source TEXT);
         CREATE TABLE allow_nets(network TEXT, source TEXT);
         """
@@ -236,9 +276,10 @@ def write_lookup_db(cfg: Config, domains: dict[str, list[Scored]], ips: list[Sco
     for s in ips:
         net = ipaddress.ip_network(s.value, strict=False)
         g = geo.lookup(str(net.network_address)) if geo.available else {"cc": None, "asn": None, "org": None}
+        fs, ls = (seen or {}).get(s.value, (None, None))
         ip_rows.append((s.value, net.version, s.score, ",".join(sorted(s.feeds)), s.status, s.note,
-                        g["cc"], g["asn"], g["org"]))
-    con.executemany("INSERT INTO ips VALUES (?,?,?,?,?,?,?,?,?)", ip_rows)
+                        g["cc"], g["asn"], g["org"], fs, ls))
+    con.executemany("INSERT INTO ips VALUES (?,?,?,?,?,?,?,?,?,?,?)", ip_rows)
     con.executemany("INSERT INTO allow_domains VALUES (?,?)", allow_domains.items())
     con.executemany("INSERT INTO allow_nets VALUES (?,?)", ((str(n), src) for n, src in allow_nets))
     con.execute("CREATE INDEX i_domains ON domains(value)")
@@ -253,6 +294,7 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
     started = utcnow()
     t0 = time.monotonic()
     cfg.ensure_dirs()
+    cfg = settingsmod.effective(cfg)          # dashboard overlay (extra feeds, allow/block, weights)
     state = load_state(cfg)
 
     geo_status: dict = {}
@@ -264,6 +306,9 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
     geo = geomod.Geo(cfg.geo_dir)
 
     results = [collect_feed(cfg, f, state) for f in cfg.feeds]
+    if cfg.extra_block:                       # manual blocks behave like a feed with a high weight
+        results.append(FeedResult(Feed("manual-block", "-", "domain", settingsmod.CUSTOM_CATEGORY, weight=50),
+                                  entries=set(cfg.extra_block)))
     problems = [f"Feed {r.feed.name}: {r.detail}" for r in results if r.problem]
 
     # allowlist from file + allow feeds
@@ -276,8 +321,10 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
             for e in r.entries:
                 allow_nets.append((ipaddress.ip_network(e, strict=False), r.feed.name))
 
+    compute_unique(results)
     domains = score_domains(cfg, results, allow_domains)
     ips, nonglobal = score_ips(cfg, results, [n for n, _ in allow_nets])
+    seen = update_seen(cfg, [s.value for s in ips], started)
 
     files: list[dict] = []
     for cat, rows in sorted(domains.items()):
@@ -290,13 +337,22 @@ def run_build(cfg: Config, refresh_geo: bool = True) -> dict:
     files.append(publish(cfg, "ips.txt", ip_lines(collapse(nets)), started, "IPs (v4+v6, collapsed)"))
     files[-1].update(kind="ip", category=IP_CATEGORY)
 
-    v4 = sorted((s for s in blocked_ips if ":" not in s.value), key=lambda s: (-s.score, s.value))
+    # highest score first; among equals the most recently first-seen (fresh threats) come first
+    def rank(s):
+        return (-s.score, "".join(str(9 - int(c)) if c.isdigit() else c for c in (seen.get(s.value) or ["0000-00-00"])[0]), s.value)
+
+    v4 = sorted((s for s in blocked_ips if ":" not in s.value), key=rank)
     capped = [ipaddress.ip_network(s.value, strict=False) for s in v4[: cfg.unifi_max_entries]]
     files.append(publish(cfg, "ips-unifi.txt", ip_lines(collapse(capped)), started,
                          f"IPv4 for UniFi (max. {cfg.unifi_max_entries}, highest scores first)"))
     files[-1].update(kind="ip", category=IP_CATEGORY)
 
-    write_lookup_db(cfg, domains, ips, geo, allow_domains, allow_nets)
+    v6 = [ipaddress.ip_network(s.value, strict=False) for s in blocked_ips if ":" in s.value]
+    files.append(publish(cfg, "ips-unifi6.txt", ip_lines(collapse(v6[: cfg.unifi_max_entries])), started,
+                         f"IPv6 for UniFi (max. {cfg.unifi_max_entries})"))
+    files[-1].update(kind="ip", category=IP_CATEGORY)
+
+    write_lookup_db(cfg, domains, ips, geo, allow_domains, allow_nets, seen)
 
     for f in files:
         if f["held"]:

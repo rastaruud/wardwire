@@ -57,6 +57,7 @@ class Config:
     public_url: str | None = None      # e.g. https://wardwire.example.lan (needed for passkeys behind a proxy)
     require_mfa: bool = True
     rdap_url: str | None = "https://rdap.org"
+    extra_block: list = field(default_factory=list)   # extra blocked domains from the dashboard
     update_check: bool = True              # ask GitHub whether a newer VERSION exists (shown in the footer)
     update_repo: str = "rastaruud/wardwire"
     user_agent: str = "wardwire/0.1 (+self-hosted)"

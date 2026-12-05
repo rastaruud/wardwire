@@ -1,0 +1,431 @@
+"""Read-only status of the Pi-hole nodes (v6 API) plus the keepalived VIP holder.
+
+Env:
+  PIHOLE_1_URL, PIHOLE_2_URL   e.g. http://10.0.0.29   (names via PIHOLE_1_NAME / PIHOLE_2_NAME)
+  PIHOLE_VIP_URL               e.g. http://10.0.0.8
+  PIHOLE_PASSWORD              web/API password (PIHOLE_1_PASSWORD / PIHOLE_2_PASSWORD override per node).
+                               Use an *app password* (Settings > Web interface / API > Configure app password).
+
+Only GET requests (plus login/logout of our own session) are made. Nothing is changed on the Pi-holes.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import ssl
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections import Counter
+from pathlib import Path
+
+log = logging.getLogger("wardwire.pihole")
+CACHE_SECONDS = 20
+TIMEOUT = 6
+
+
+def _ctx(verify: bool) -> ssl.SSLContext | None:
+    if verify:
+        return None
+    c = ssl.create_default_context()
+    c.check_hostname = False
+    c.verify_mode = ssl.CERT_NONE
+    return c
+
+
+class PiholeError(Exception):
+    pass
+
+
+class Node:
+    def __init__(self, name: str, url: str, password: str, verify_tls: bool = True):
+        self.name, self.url, self.password = name, url.rstrip("/"), password
+        self._ctx = _ctx(verify_tls)
+        self._sid: str | None = None
+        self._lock = threading.Lock()
+
+    def _open(self, method: str, path: str, body: dict | None = None, sid: str | None = None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.url + path, data=data, method=method)
+        req.add_header("Accept", "application/json")
+        if data:
+            req.add_header("Content-Type", "application/json")
+        if sid:
+            req.add_header("sid", sid)
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=self._ctx) as r:
+            raw = r.read(4_000_000)
+            return json.loads(raw) if raw else {}
+
+    def _login(self) -> None:
+        if not self.password:                         # Pi-hole without password: no sid needed
+            self._sid = ""
+            return
+        try:
+            res = self._open("POST", "/api/auth", {"password": self.password})
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401, 403):
+                raise PiholeError("login rejected (wrong password? 2FA enabled? use an app password)") from e
+            raise PiholeError(f"login failed: HTTP {e.code}") from e
+        sess = res.get("session") or {}
+        if not sess.get("valid") or not sess.get("sid"):
+            raise PiholeError("login rejected (wrong password? 2FA enabled? use an app password)")
+        self._sid = sess["sid"]
+
+    def get(self, path: str):
+        with self._lock:
+            for attempt in (1, 2):
+                if self._sid is None:
+                    self._login()
+                try:
+                    return self._open("GET", path, sid=self._sid or None)
+                except urllib.error.HTTPError as e:
+                    if e.code == 401 and attempt == 1:
+                        self._sid = None
+                        continue
+                    raise PiholeError(f"HTTP {e.code} on {path}") from e
+        raise PiholeError("unreachable")
+
+    def close(self) -> None:
+        with self._lock:
+            if self._sid:
+                try:
+                    self._open("DELETE", "/api/auth", sid=self._sid)
+                except Exception:
+                    pass
+            self._sid = None
+
+    # ---- one node
+    def status(self, top: int = 10) -> dict:
+        out: dict = {"name": self.name, "url": self.url, "online": False}
+        t0 = time.monotonic()
+        try:
+            summ = self.get("/api/stats/summary")
+            blocking = self.get("/api/dns/blocking")
+            ver = self.get("/api/info/version")
+            host = self.get("/api/info/host")
+            lists = self.get("/api/lists")
+            topd = self.get(f"/api/stats/top_domains?blocked=true&count={top}")
+            topc = self.get(f"/api/stats/top_clients?blocked=true&count={top}")
+        except (PiholeError, urllib.error.URLError, OSError, ValueError) as e:
+            out["error"] = str(getattr(e, "reason", e))[:200]
+            return out
+        q = summ.get("queries") or {}
+        g = summ.get("gravity") or {}
+        v = (ver.get("version") or {})
+        out.update(
+            online=True,
+            latency_ms=round((time.monotonic() - t0) * 1000),
+            blocking=blocking.get("blocking"),
+            blocking_timer=blocking.get("timer"),
+            queries=q.get("total", 0), blocked=q.get("blocked", 0),
+            percent_blocked=round(float(q.get("percent_blocked") or 0), 1),
+            unique_domains=q.get("unique_domains", 0), cached=q.get("cached", 0), forwarded=q.get("forwarded", 0),
+            clients_active=(summ.get("clients") or {}).get("active", 0),
+            gravity=g.get("domains_being_blocked", 0), gravity_updated=g.get("last_update", 0),
+            version={"core": ((v.get("core") or {}).get("local") or {}).get("version"),
+                     "ftl": ((v.get("ftl") or {}).get("local") or {}).get("version"),
+                     "web": ((v.get("web") or {}).get("local") or {}).get("version")},
+            hostname=(((host.get("host") or {}).get("uname")) or {}).get("nodename"),
+            lists=sorted(item.get("address", "") for item in lists.get("lists", []) if item.get("enabled", True)),
+            top_domains=[{"domain": d.get("domain"), "count": d.get("count", 0)} for d in topd.get("domains", [])],
+            top_clients=[{"name": c.get("name") or c.get("ip"), "ip": c.get("ip"), "count": c.get("count", 0)}
+                         for c in topc.get("clients", [])],
+        )
+        return out
+
+    def security_hits(self, domains: list[str], since: float, per_domain: int = 100) -> Counter:
+        """Count queries per client for the given (security-list) domains since a timestamp."""
+        hits: Counter = Counter()
+        for d in domains:
+            try:
+                res = self.get(f"/api/queries?domain={urllib.request.quote(d, safe='.-')}&from={int(since)}&length={per_domain}")
+            except (PiholeError, urllib.error.URLError, OSError, ValueError):
+                continue
+            for item in res.get("queries", []):
+                c = item.get("client") or {}
+                hits[(c.get("name") or c.get("ip") or "?")] += 1
+        return hits
+
+
+    # ---- actions (write) and extra data
+    def post(self, path: str, body: dict | None = None):
+        with self._lock:
+            for attempt in (1, 2):
+                if self._sid is None:
+                    self._login()
+                try:
+                    return self._open("POST", path, body if body is not None else {}, sid=self._sid or None)
+                except urllib.error.HTTPError as e:
+                    if e.code == 401 and attempt == 1:
+                        self._sid = None
+                        continue
+                    raise PiholeError(f"HTTP {e.code} on {path}") from e
+        raise PiholeError("unreachable")
+
+    def set_blocking(self, enabled: bool, minutes: int | None = None) -> dict:
+        body: dict = {"blocking": bool(enabled)}
+        if not enabled and minutes:
+            body["timer"] = int(minutes) * 60
+        return self.post("/api/dns/blocking", body)
+
+    def run_gravity(self, timeout: int = 900) -> str:
+        """Runs `pihole -g` (streamed text). Returns the last lines of the output."""
+        with self._lock:
+            if self._sid is None:
+                self._login()
+            req = urllib.request.Request(self.url + "/api/action/gravity", data=b"", method="POST")
+            if self._sid:
+                req.add_header("sid", self._sid)
+            try:
+                with urllib.request.urlopen(req, timeout=timeout, context=self._ctx) as r:
+                    text = r.read(2_000_000).decode("utf-8", errors="replace")
+            except urllib.error.HTTPError as e:
+                raise PiholeError("a gravity run is already in progress" if e.code == 409 else f"HTTP {e.code}") from e
+        return "\n".join(text.strip().splitlines()[-12:])
+
+    def history(self) -> list[dict]:
+        return self.get("/api/history").get("history", [])
+
+    def gravity_domains(self, since: float, n: int = 5000) -> set[str]:
+        res = self.get(f"/api/queries?status=GRAVITY&from={int(since)}&length={n}")
+        return {q.get("domain") for q in res.get("queries", []) if q.get("domain")}
+
+
+def nodes_from_env(env=None) -> tuple[list[Node], Node | None]:
+    env = os.environ if env is None else env
+    verify = env.get("PIHOLE_VERIFY_TLS", "true").lower() not in ("0", "false", "no")
+    common = env.get("PIHOLE_PASSWORD", "")
+    nodes = []
+    for i in (1, 2):
+        url = env.get(f"PIHOLE_{i}_URL", "").strip()
+        if url:
+            nodes.append(Node(env.get(f"PIHOLE_{i}_NAME", f"pihole{i}"), url, env.get(f"PIHOLE_{i}_PASSWORD", common), verify))
+    vip_url = env.get("PIHOLE_VIP_URL", "").strip()
+    vip = Node("vip", vip_url, env.get("PIHOLE_VIP_PASSWORD", common), verify) if vip_url else None
+    return nodes, vip
+
+
+class Cluster:
+    def __init__(self, nodes: list[Node], vip: Node | None, public_dir: Path):
+        self.nodes, self.vip, self.public_dir = nodes, vip, public_dir
+        self._cache: tuple[float, dict] | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.nodes)
+
+    def _security_domains(self, limit: int = 15) -> set[str]:
+        p = self.public_dir / "domains-security.txt"
+        if not p.exists():
+            return set()
+        return {ln for ln in p.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")}
+
+    # ---- actions
+    def node(self, name: str) -> Node:
+        for n in self.nodes:
+            if n.name == name:
+                return n
+        raise PiholeError(f"unknown node {name}")
+
+    def set_blocking(self, name: str, enabled: bool, minutes: int | None) -> dict:
+        targets = self.nodes if name == "all" else [self.node(name)]
+        out = {}
+        for n in targets:
+            try:
+                n.set_blocking(enabled, minutes)
+                out[n.name] = "ok"
+            except (PiholeError, urllib.error.URLError, OSError) as e:
+                out[n.name] = str(getattr(e, "reason", e))[:120]
+        self._cache = None
+        return out
+
+    gravity_state: dict = {}
+
+    def start_gravity(self, name: str) -> bool:
+        node = self.node(name)
+        st = self.gravity_state.get(name)
+        if st and st.get("running"):
+            return False
+        self.gravity_state[name] = {"running": True, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "output": "", "error": None}
+
+        def work():
+            try:
+                self.gravity_state[name]["output"] = node.run_gravity()
+            except (PiholeError, urllib.error.URLError, OSError) as e:
+                self.gravity_state[name]["error"] = str(getattr(e, "reason", e))[:200]
+            finally:
+                self.gravity_state[name]["running"] = False
+                self._cache = None
+        threading.Thread(target=work, daemon=True, name=f"gravity-{name}").start()
+        return True
+
+    # ---- extra: 24 h history per node and dead-list detection
+    def extra(self, force: bool = False) -> dict:
+        with self._lock:
+            if not force and getattr(self, "_extra", None) and time.monotonic() - self._extra[0] < 300:
+                return self._extra[1]
+        hist: dict = {}
+        domains: set[str] = set()
+        for n in self.nodes:
+            try:
+                rows = n.history()
+                hours: dict = {}
+                for r in rows:
+                    h = int(r["timestamp"]) // 3600 * 3600
+                    b = hours.setdefault(h, {"hour": h, "total": 0, "blocked": 0})
+                    b["total"] += r.get("total", 0)
+                    b["blocked"] += r.get("blocked", 0)
+                hist[n.name] = sorted(hours.values(), key=lambda x: x["hour"])
+            except (PiholeError, urllib.error.URLError, OSError, ValueError, KeyError):
+                hist[n.name] = []
+            try:
+                domains |= n.gravity_domains(time.time() - 86400)
+            except (PiholeError, urllib.error.URLError, OSError, ValueError):
+                pass
+        res = {"history": hist, "sample_domains": len(domains), "feed_hits": self._feed_hits(domains)}
+        with self._lock:
+            self._extra = (time.monotonic(), res)
+        return res
+
+    def _feed_hits(self, domains: set[str]) -> dict:
+        db = self.public_dir / "lookup.db"
+        if not domains or not db.exists():
+            return {}
+        import sqlite3
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        hits: Counter = Counter()
+        try:
+            dl = list(domains)
+            for i in range(0, len(dl), 500):
+                chunk = dl[i:i + 500]
+                ph = ",".join("?" * len(chunk))
+                for (feeds,) in con.execute(f"SELECT feeds FROM domains WHERE status='blocked' AND value IN ({ph})", chunk):
+                    for f in feeds.split(","):
+                        hits[f] += 1
+        finally:
+            con.close()
+        return dict(hits)
+
+    def snapshot(self, force: bool = False) -> dict:
+        if not self.enabled:
+            return {"enabled": False}
+        with self._lock:
+            if not force and self._cache and time.monotonic() - self._cache[0] < CACHE_SECONDS:
+                return self._cache[1]
+            snap = self._collect()
+            self._cache = (time.monotonic(), snap)
+            return snap
+
+    def _collect(self) -> dict:
+        nodes = [n.status() for n in self.nodes]
+        vip_info: dict = {"configured": bool(self.vip), "holder": None}
+        if self.vip:
+            vs = self.vip.status(top=1)
+            vip_info.update(url=self.vip.url, online=vs["online"], error=vs.get("error"), hostname=vs.get("hostname"))
+            if vs["online"] and vs.get("hostname"):
+                same = [n["name"] for n in nodes if n["online"] and n.get("hostname") == vs["hostname"]]
+                vip_info["holder"] = same[0] if len(same) == 1 else None
+                if len(same) != 1:
+                    vip_info["note"] = "hostnames of the nodes are identical or unknown - cannot tell who holds the VIP"
+        drift = self._drift(nodes)
+        sec = self._security(nodes)
+        return {"enabled": True, "nodes": nodes, "vip": vip_info, "drift": drift, "security": sec,
+                "checked": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())}
+
+    @staticmethod
+    def _drift(nodes: list[dict]) -> dict:
+        on = [n for n in nodes if n["online"]]
+        if len(on) < 2:
+            return {"comparable": False}
+        a, b = on[0], on[1]
+        la, lb = set(a["lists"]), set(b["lists"])
+        return {"comparable": True, "nodes": [a["name"], b["name"]],
+                "lists_only_a": sorted(la - lb), "lists_only_b": sorted(lb - la),
+                "gravity_a": a["gravity"], "gravity_b": b["gravity"],
+                "gravity_diff": abs(a["gravity"] - b["gravity"]),
+                "version_mismatch": a["version"] != b["version"],
+                "in_sync": la == lb and abs(a["gravity"] - b["gravity"]) <= max(50, int(0.01 * max(a["gravity"], b["gravity"], 1)))}
+
+    def _security(self, nodes: list[dict]) -> dict:
+        sec = self._security_domains()
+        if not sec:
+            return {"available": False, "clients": [], "domains": []}
+        dom_count: Counter = Counter()
+        for n in nodes:
+            for d in n.get("top_domains", []):
+                if d["domain"] in sec:
+                    dom_count[d["domain"]] += d["count"]
+        top = [d for d, _ in dom_count.most_common(8)]
+        clients: Counter = Counter()
+        since = time.time() - 86400
+        for node in self.nodes:
+            if top:
+                clients.update(node.security_hits(top, since))
+        return {"available": True,
+                "domains": [{"domain": d, "count": c} for d, c in dom_count.most_common(8)],
+                "clients": [{"client": c, "count": n} for c, n in clients.most_common(8)]}
+
+
+# --------------------------------------------------------------------------- alerts
+
+def problems_from(snap: dict, hits_threshold: int = 5) -> list[str]:
+    out: list[str] = []
+    if not snap.get("enabled"):
+        return out
+    for n in snap["nodes"]:
+        if not n["online"]:
+            out.append(f"Pi-hole {n['name']} is not reachable ({n.get('error', 'unknown error')})")
+        elif n.get("blocking") not in ("enabled", None):
+            out.append(f"Blocking is {n['blocking']} on Pi-hole {n['name']}")
+    vip = snap.get("vip") or {}
+    if vip.get("configured"):
+        if not vip.get("online"):
+            out.append(f"The VIP {vip.get('url')} does not answer ({vip.get('error', 'unknown error')})")
+        elif vip.get("holder") is None and not vip.get("note"):
+            out.append("The VIP answers, but no node could be matched as its holder")
+    d = snap.get("drift") or {}
+    if d.get("comparable") and not d.get("in_sync"):
+        out.append(f"Pi-holes are out of sync: {len(d['lists_only_a']) + len(d['lists_only_b'])} different adlists, "
+                   f"gravity differs by {d['gravity_diff']} domains")
+    for c in (snap.get("security") or {}).get("clients", []):
+        if c["count"] >= hits_threshold:
+            out.append(f"Client {c['client']}: {c['count']} queries to security-listed domains in the last 24 h")
+    return out
+
+
+class Monitor(threading.Thread):
+    """Checks the Pi-holes every few minutes and mails when the set of problems changes."""
+
+    def __init__(self, cfg, cluster: Cluster, interval: int = 300):
+        super().__init__(daemon=True, name="pihole-monitor")
+        self.cfg, self.cluster, self.interval = cfg, cluster, interval
+        self.threshold = int(os.environ.get("PIHOLE_ALERT_HITS", "5") or 5)
+        self.marker = cfg.state_dir / "pihole_alerts.json"
+
+    def run(self) -> None:
+        from . import notify
+        while True:
+            try:
+                snap = self.cluster.snapshot(force=True)
+                probs = problems_from(snap, self.threshold)
+                today = time.strftime("%Y-%m-%d", time.gmtime())
+                # the daily date makes a persistent problem re-notify at most once a day
+                digest = "\n".join(sorted(probs)) + ("|" + today if any("security" in p for p in probs) else "")
+                prev = None
+                if self.marker.exists():
+                    try:
+                        prev = json.loads(self.marker.read_text()).get("digest")
+                    except (ValueError, OSError):
+                        pass
+                if digest != prev and (probs or prev):
+                    if self.cfg.smtp_host and self.cfg.mail_from and self.cfg.mail_to:
+                        subject = "wardwire: Pi-hole problems" if probs else "wardwire: Pi-hole all clear"
+                        body = ("\n".join(f"- {p}" for p in probs)) if probs else "All Pi-hole checks are healthy again."
+                        notify.send_mail(self.cfg, subject, body)
+                    self.marker.write_text(json.dumps({"digest": digest}))
+            except Exception:
+                log.exception("Pi-hole monitor failed")
+            time.sleep(self.interval)

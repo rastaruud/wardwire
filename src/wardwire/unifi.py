@@ -83,28 +83,18 @@ def read_list(path: Path) -> list[str]:
     return [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")]
 
 
-def sync(cfg: Config, dry_run: bool | None = None, client: Client | None = None) -> dict:
-    env = os.environ
-    url = env.get("UNIFI_URL")
-    if not url and client is None:
-        raise UnifiError("UNIFI_URL is not set")
-    dry = (env.get("UNIFI_DRY_RUN", "true").lower() != "false") if dry_run is None else dry_run
-    group_name = env.get("UNIFI_GROUP", "wardwire")
-    src = cfg.public_dir / "ips-unifi.txt"
+def _sync_group(cfg: Config, client, src_name: str, group_name: str, gtype: str, dry: bool) -> dict:
+    src = cfg.public_dir / src_name
     if not src.exists():
         raise UnifiError(f"{src} is missing (run a build first)")
     wanted = read_list(src)
     if len(wanted) > cfg.unifi_max_entries:
         raise UnifiError(f"{len(wanted)} entries > unifi.max_entries ({cfg.unifi_max_entries})")
-
-    if client is None:
-        client = Client(url, env.get("UNIFI_USER", ""), env.get("UNIFI_PASS", ""),
-                        env.get("UNIFI_SITE", "default"), env.get("UNIFI_VERIFY_TLS", "true"))
     group = next((g for g in client.groups() if g.get("name") == group_name), None)
     if group is None:
         raise UnifiError(f"Firewall group '{group_name}' not found (please create it in UniFi)")
-    if group.get("group_type") != "address-group":
-        raise UnifiError(f"Group '{group_name}' has type {group.get('group_type')}, expected address-group (IPv4)")
+    if group.get("group_type") != gtype:
+        raise UnifiError(f"Group '{group_name}' has type {group.get('group_type')}, expected {gtype}")
     current = set(group.get("group_members", []))
     new = set(wanted)
     result = {"group": group_name, "current": len(current), "new": len(new),
@@ -122,4 +112,25 @@ def sync(cfg: Config, dry_run: bool | None = None, client: Client | None = None)
     client.update_group(group)
     result["applied"] = True
     log.info("UniFi: group '%s' updated (+%d / -%d)", group_name, result["add"], result["remove"])
+    return result
+
+
+def sync(cfg: Config, dry_run: bool | None = None, client: Client | None = None) -> dict:
+    """IPv4 group (UNIFI_GROUP); additionally IPv6 (UNIFI_GROUP6, type ipv6-address-group) when set."""
+    env = os.environ
+    url = env.get("UNIFI_URL")
+    if not url and client is None:
+        raise UnifiError("UNIFI_URL is not set")
+    dry = (env.get("UNIFI_DRY_RUN", "true").lower() != "false") if dry_run is None else dry_run
+    if client is None:
+        client = Client(url, env.get("UNIFI_USER", ""), env.get("UNIFI_PASS", ""),
+                        env.get("UNIFI_SITE", "default"), env.get("UNIFI_VERIFY_TLS", "true"))
+    result = _sync_group(cfg, client, "ips-unifi.txt", env.get("UNIFI_GROUP", "wardwire"), "address-group", dry)
+    g6 = env.get("UNIFI_GROUP6", "").strip()
+    if g6:
+        try:
+            result["v6"] = _sync_group(cfg, client, "ips-unifi6.txt", g6, "ipv6-address-group", dry)
+        except UnifiError as e:
+            result["v6"] = {"error": str(e)}
+            log.error("UniFi IPv6: %s", e)
     return result

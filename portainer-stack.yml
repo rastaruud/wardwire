@@ -27,6 +27,15 @@ services:
       REQUIRE_MFA: ${REQUIRE_MFA:-true}   # true = a second factor (authenticator app or passkey) is mandatory
       # Registration data (registrar, dates) for the look-up comes from RDAP. Set to - to keep all queries inside the LAN.
       RDAP_URL: ${RDAP_URL:-https://rdap.org}
+      PIHOLE_1_URL: ${PIHOLE_1_URL:-}        # e.g. http://10.0.0.29 (Pi-hole status tab; empty = off)
+      PIHOLE_2_URL: ${PIHOLE_2_URL:-}
+      PIHOLE_VIP_URL: ${PIHOLE_VIP_URL:-}    # e.g. http://10.0.0.8
+      PIHOLE_1_NAME: ${PIHOLE_1_NAME:-pihole-1}
+      PIHOLE_2_NAME: ${PIHOLE_2_NAME:-pihole-2}
+      PIHOLE_PASSWORD: ${PIHOLE_PASSWORD:-}  # use a Pi-hole app password
+      LIST_TOKEN: ${LIST_TOKEN:-}            # optional: lists need ?token=...
+      METRICS_TOKEN: ${METRICS_TOKEN:-}      # optional: enables /metrics for Prometheus
+      UNIFI_GROUP6: ${UNIFI_GROUP6:-}        # optional IPv6 group (type ipv6-address-group)
       UPDATE_CHECK: ${UPDATE_CHECK:-true}  # footer: ask GitHub whether a newer version exists (false = never contact GitHub)
       # Mail on feed problems (SMTP without login); set SMTP_HOST to - to turn it off
       SMTP_HOST: ${SMTP_HOST:-10.0.0.104}

@@ -1,0 +1,263 @@
+"""Runtime settings edited in the dashboard (overlay on top of feeds.yaml).
+
+Stored in <data>/state/settings.json. The build applies the overlay on every run, so
+changes take effect on the next build (or immediately with "Rebuild now").
+
+Layout:
+{
+  "feeds":   {"<name>": {"enabled": bool, "weight": int}},      # overrides for YAML feeds
+  "custom":  [{"name","url","kind","category","weight","enabled"}],   # feeds added in the UI
+  "hidden":  ["<name>"],                                        # YAML feeds removed from view
+  "allow":   ["example.com", "203.0.113.0/24"],                 # extra allowlist
+  "block":   ["bad.example"],                                   # extra blocked domains (category "custom")
+  "min_score": {"security": 2}
+}
+"""
+from __future__ import annotations
+
+import copy
+import dataclasses
+import ipaddress
+import json
+import os
+import re
+import threading
+from pathlib import Path
+
+from .config import DOMAIN_KINDS, IP_CATEGORY, IP_KINDS, KINDS, Config, Feed
+
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+CAT_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,23}$")
+DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z0-9-]{2,63}$")
+CUSTOM_CATEGORY = "custom"
+MAX_ITEMS = 5000
+
+_lock = threading.Lock()
+
+
+class SettingsError(ValueError):
+    pass
+
+
+def path(cfg: Config) -> Path:
+    return cfg.state_dir / "settings.json"
+
+
+def empty() -> dict:
+    return {"feeds": {}, "custom": [], "hidden": [], "allow": [], "block": [], "min_score": {}}
+
+
+def load(cfg: Config) -> dict:
+    p = path(cfg)
+    s = empty()
+    if p.exists():
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                s.update({k: raw[k] for k in s if k in raw})
+        except (ValueError, OSError):
+            pass
+    return s
+
+
+def save(cfg: Config, s: dict) -> None:
+    cfg.ensure_dirs()
+    p = path(cfg)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(s, indent=1, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+# --------------------------------------------------------------------------- validation
+
+def check_url(url: str) -> str:
+    url = (url or "").strip()
+    if not re.match(r"^https?://[^\s/]+", url) or len(url) > 2000:
+        raise SettingsError("URL must start with http:// or https://")
+    return url
+
+
+def clean_feed(raw: dict, existing_names: set[str]) -> dict:
+    name = str(raw.get("name", "")).strip().lower()
+    if not NAME_RE.match(name):
+        raise SettingsError("Name: 1-40 chars, a-z 0-9 _ - (start with a letter or digit)")
+    if name in existing_names:
+        raise SettingsError(f"A feed named '{name}' already exists")
+    kind = str(raw.get("kind", "domain"))
+    if kind not in KINDS:
+        raise SettingsError(f"Kind must be one of {sorted(KINDS)}")
+    category = IP_CATEGORY if kind in IP_KINDS else ("allow" if kind == "allow_domain" else str(raw.get("category", "")).strip().lower())
+    if kind == "domain" and not CAT_RE.match(category):
+        raise SettingsError("Category: 1-24 chars, a-z 0-9 _ -")
+    try:
+        weight = int(raw.get("weight", 1))
+    except (TypeError, ValueError):
+        raise SettingsError("Weight must be a number") from None
+    if not 1 <= weight <= 10:
+        raise SettingsError("Weight must be between 1 and 10")
+    return {"name": name, "url": check_url(raw.get("url", "")), "kind": kind, "category": category,
+            "weight": weight, "enabled": bool(raw.get("enabled", True))}
+
+
+def clean_allow(items) -> list[str]:
+    out: list[str] = []
+    for raw in items or []:
+        v = str(raw).split("#", 1)[0].strip().lower().rstrip(".")
+        if not v:
+            continue
+        try:
+            out.append(str(ipaddress.ip_network(v, strict=False)))
+            continue
+        except ValueError:
+            pass
+        if not DOMAIN_RE.match(v):
+            raise SettingsError(f"Not a domain or network: {v}")
+        out.append(v)
+    if len(out) > MAX_ITEMS:
+        raise SettingsError(f"Too many entries (max {MAX_ITEMS})")
+    return sorted(set(out))
+
+
+def clean_block(items) -> list[str]:
+    out = []
+    for raw in items or []:
+        v = str(raw).split("#", 1)[0].strip().lower().rstrip(".")
+        if not v:
+            continue
+        if not DOMAIN_RE.match(v):
+            raise SettingsError(f"Not a domain: {v}")
+        out.append(v)
+    if len(out) > MAX_ITEMS:
+        raise SettingsError(f"Too many entries (max {MAX_ITEMS})")
+    return sorted(set(out))
+
+
+# --------------------------------------------------------------------------- mutations
+
+def update(cfg: Config, op: str, data: dict) -> dict:
+    """Apply one change and persist it. Returns the new settings."""
+    with _lock:
+        s = load(cfg)
+        yaml_names = {f.name for f in cfg.feeds}
+        custom_names = {c["name"] for c in s["custom"]}
+        if op == "add_feed":
+            s["custom"].append(clean_feed(data, yaml_names | custom_names))
+        elif op == "edit_feed":
+            name = str(data.get("name", ""))
+            if name in custom_names:
+                i = next(i for i, c in enumerate(s["custom"]) if c["name"] == name)
+                merged = {**s["custom"][i], **{k: v for k, v in data.items() if k in ("url", "kind", "category", "weight", "enabled")}}
+                s["custom"][i] = clean_feed(merged, (yaml_names | custom_names) - {name})
+            elif name in yaml_names:
+                ov = s["feeds"].setdefault(name, {})
+                if "enabled" in data:
+                    ov["enabled"] = bool(data["enabled"])
+                if "weight" in data:
+                    w = int(data["weight"])
+                    if not 1 <= w <= 10:
+                        raise SettingsError("Weight must be between 1 and 10")
+                    ov["weight"] = w
+            else:
+                raise SettingsError("Unknown feed")
+        elif op == "delete_feed":
+            name = str(data.get("name", ""))
+            if name in custom_names:
+                s["custom"] = [c for c in s["custom"] if c["name"] != name]
+            elif name in yaml_names:
+                s["feeds"].setdefault(name, {})["enabled"] = False     # YAML feeds are disabled, not deleted
+            else:
+                raise SettingsError("Unknown feed")
+        elif op == "set_allow":
+            s["allow"] = clean_allow(data.get("items"))
+        elif op == "set_block":
+            s["block"] = clean_block(data.get("items"))
+        elif op == "add_allow":
+            s["allow"] = clean_allow(s["allow"] + list(data.get("items") or []))
+        elif op == "add_block":
+            s["block"] = clean_block(s["block"] + list(data.get("items") or []))
+        elif op == "set_min_score":
+            cat = str(data.get("category", ""))
+            if not CAT_RE.match(cat):
+                raise SettingsError("Invalid category")
+            v = int(data.get("value", 1))
+            if not 1 <= v <= 50:
+                raise SettingsError("Min score must be between 1 and 50")
+            s["min_score"][cat] = v
+        else:
+            raise SettingsError("Unknown operation")
+        save(cfg, s)
+        return s
+
+
+def export_json(cfg: Config) -> dict:
+    return {"wardwire_settings": 1, **load(cfg)}
+
+
+def import_json(cfg: Config, raw: dict) -> dict:
+    if not isinstance(raw, dict) or raw.get("wardwire_settings") != 1:
+        raise SettingsError("Not a wardwire settings export")
+    with _lock:
+        s = empty()
+        names: set[str] = {f.name for f in cfg.feeds}
+        for c in raw.get("custom") or []:
+            clean = clean_feed(c, names)
+            names.add(clean["name"])
+            s["custom"].append(clean)
+        for name, ov in (raw.get("feeds") or {}).items():
+            if name in {f.name for f in cfg.feeds}:
+                o = {}
+                if "enabled" in ov:
+                    o["enabled"] = bool(ov["enabled"])
+                if "weight" in ov and 1 <= int(ov["weight"]) <= 10:
+                    o["weight"] = int(ov["weight"])
+                s["feeds"][name] = o
+        s["allow"] = clean_allow(raw.get("allow"))
+        s["block"] = clean_block(raw.get("block"))
+        for cat, v in (raw.get("min_score") or {}).items():
+            if CAT_RE.match(str(cat)) and 1 <= int(v) <= 50:
+                s["min_score"][str(cat)] = int(v)
+        save(cfg, s)
+        return s
+
+
+# --------------------------------------------------------------------------- applying
+
+def effective(cfg: Config) -> Config:
+    """Config with the dashboard overlay applied (a copy; the original stays untouched)."""
+    s = load(cfg)
+    feeds: list[Feed] = []
+    for f in cfg.feeds:
+        ov = s["feeds"].get(f.name) or {}
+        feeds.append(dataclasses.replace(f, enabled=ov.get("enabled", f.enabled), weight=ov.get("weight", f.weight)))
+    taken = {f.name for f in feeds}
+    for c in s["custom"]:
+        if c["name"] not in taken:
+            feeds.append(Feed(name=c["name"], url=c["url"], kind=c["kind"], category=c["category"],
+                              weight=c["weight"], enabled=c["enabled"]))
+    out = dataclasses.replace(cfg, feeds=feeds)
+    out.min_score = {**cfg.min_score, **s["min_score"]}
+    allow_d = set(cfg.allow_domains)
+    allow_n = list(cfg.allow_nets)
+    for a in s["allow"]:
+        try:
+            allow_n.append(ipaddress.ip_network(a, strict=False))
+        except ValueError:
+            allow_d.add(a)
+    out.allow_domains = allow_d
+    out.allow_nets = allow_n
+    out.extra_block = list(s["block"])
+    return out
+
+
+def describe(cfg: Config) -> dict:
+    """What the settings page shows."""
+    s = load(cfg)
+    yaml_feeds = [{"name": f.name, "url": f.url, "kind": f.kind, "category": f.category,
+                   "weight": (s["feeds"].get(f.name) or {}).get("weight", f.weight),
+                   "enabled": (s["feeds"].get(f.name) or {}).get("enabled", f.enabled),
+                   "source": "yaml"} for f in cfg.feeds]
+    custom = [{**c, "source": "custom"} for c in s["custom"]]
+    cats = sorted({f["category"] for f in yaml_feeds + custom if f["kind"] == "domain"} | ({CUSTOM_CATEGORY} if s["block"] else set()))
+    return {"feeds": yaml_feeds + custom, "allow": s["allow"], "block": s["block"],
+            "min_score": {**cfg.min_score, **s["min_score"]}, "categories": cats,
+            "kinds": sorted(KINDS), "domain_kinds": sorted(DOMAIN_KINDS)}

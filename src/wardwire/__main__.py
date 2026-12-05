@@ -9,6 +9,7 @@ import sys
 import threading
 
 from . import build as buildmod
+from . import control
 from . import fetch, unifi
 from .config import ConfigError, load_config
 from .parse import parse_feed
@@ -27,7 +28,11 @@ def cmd_run(cfg) -> int:
     log = logging.getLogger("wardwire.run")
     while not stop.is_set():
         try:
-            buildmod.run_build(cfg)
+            control.mark(True)
+            try:
+                buildmod.run_build(cfg)
+            finally:
+                control.mark(False)
             if os.environ.get("UNIFI_URL"):
                 try:
                     unifi.sync(cfg)
@@ -35,7 +40,7 @@ def cmd_run(cfg) -> int:
                     log.error("UniFi sync failed: %s", e)
         except Exception:
             log.exception("Build failed, will retry after the interval")
-        stop.wait(cfg.interval_hours * 3600)
+        control.wait(stop, cfg.interval_hours * 3600)
     return 0
 
 

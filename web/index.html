@@ -11,7 +11,7 @@
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/"><img src="/static/logo.svg" width="26" height="26" alt="">wardwire</a>
+  <a class="brand" href="#overview"><img src="/static/logo.svg" width="26" height="26" alt="">wardwire</a>
   <div id="status" class="chip" role="status"></div>
   <div class="spacer"></div>
   <div id="buildinfo" class="muted small"></div>
@@ -19,85 +19,210 @@
   <button id="logout" class="btn ghost" type="button">Sign out</button>
   <button id="theme" class="btn ghost" title="Switch light/dark" aria-label="Switch colour scheme"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.500" fill="none" stroke="currentColor" stroke-width="1.500"/><path d="M8 1.500a6.500 6.500 0 0 1 0 13Z" fill="currentColor"/></svg></button>
 </header>
+<nav class="tabs" id="tabs" aria-label="Sections">
+  <a href="#overview" data-tab="overview">Overview</a>
+  <a href="#pihole" data-tab="pihole">Pi-hole</a>
+  <a href="#lookup" data-tab="lookup">Lookup</a>
+  <a href="#feeds" data-tab="feeds">Feeds</a>
+  <a href="#lists" data-tab="lists">Lists</a>
+  <a href="#settings" data-tab="settings">Settings</a>
+</nav>
 
 <main>
-  <section class="kpis" id="kpis" aria-label="Key figures"></section>
+  <!-- ============================== Overview -->
+  <div class="panel" data-panel="overview">
+    <section class="kpis" id="kpis" aria-label="Key figures"></section>
+    <section id="ph-strip" class="kpis" aria-label="Pi-hole status"></section>
 
-  <div class="grid two">
-    <section class="card" id="mapcard">
-      <h2 id="maptitle">Where blocked IPs are hosted</h2>
-      <p class="muted small" id="mapsub"></p>
-      <div id="map"></div>
-      <div class="legend" id="maplegend" aria-hidden="true"></div>
-    </section>
-    <section class="card">
-      <h2>Countries</h2>
-      <p class="muted small">Blocked IP entries by country</p>
-      <div id="countries" class="bars"></div>
+    <div class="grid two">
+      <section class="card" id="mapcard">
+        <div class="row between">
+          <div>
+            <h2 id="maptitle">Where blocked IPs are hosted</h2>
+            <p class="muted small" id="mapsub"></p>
+          </div>
+          <label class="small muted palette">Map colours
+            <select id="palette" aria-label="Map colour palette">
+              <option value="red">Red</option><option value="amber">Amber</option>
+              <option value="teal">Teal</option><option value="blue">Blue</option>
+            </select>
+          </label>
+        </div>
+        <div id="map"></div>
+        <div class="legend" id="maplegend" aria-hidden="true"></div>
+      </section>
+      <section class="card">
+        <h2>Countries</h2>
+        <p class="muted small">Blocked IP entries by country</p>
+        <div id="countries" class="bars"></div>
+      </section>
+    </div>
+
+    <div class="grid two even">
+      <section class="card">
+        <h2>Hosting networks</h2>
+        <p class="muted small">Autonomous systems with the most blocked IP entries</p>
+        <div id="asns" class="bars"></div>
+      </section>
+      <section class="card">
+        <h2>Top-level domains</h2>
+        <p class="muted small">Where the blocked domains are registered</p>
+        <div id="tlds" class="bars"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ============================== Pi-hole -->
+  <div class="panel" data-panel="pihole" hidden>
+    <div class="row between wrap">
+      <div><h2 class="big">Pi-hole</h2><p class="muted small" id="ph-checked"></p></div>
+      <button class="btn ghost" id="ph-refresh" type="button">Refresh now</button>
+    </div>
+    <div id="ph-disabled" class="card" hidden>
+      <h2>Pi-hole connection is not configured</h2>
+      <p class="muted small">Set <code>PIHOLE_1_URL</code>, <code>PIHOLE_2_URL</code>, <code>PIHOLE_VIP_URL</code> and <code>PIHOLE_PASSWORD</code> (an app password) in the stack, then redeploy. See the README, section "Pi-hole status".</p>
+    </div>
+    <div id="ph-vip"></div>
+    <div id="ph-nodes" class="grid two even"></div>
+    <div class="grid two even">
+      <section class="card"><h2>Sync between the nodes</h2><p class="muted small">Adlists and gravity size compared</p><div id="ph-drift"></div></section>
+      <section class="card"><h2>Security hits (last 24 h)</h2><p class="muted small">Queries to domains from the security list, per client</p><div id="ph-sec"></div></section>
+    </div>
+    <div class="grid two even">
+      <section class="card"><h2>Top blocked domains</h2><p class="muted small">Per node, from Pi-hole</p><div id="ph-topd"></div></section>
+      <section class="card"><h2>Top blocked clients</h2><p class="muted small">Per node, from Pi-hole</p><div id="ph-topc"></div></section>
+    </div>
+  </div>
+
+  <!-- ============================== Lookup -->
+  <div class="panel" data-panel="lookup" hidden>
+    <section class="card" id="lookupcard">
+      <h2>Look up an IP or domain</h2>
+      <p class="muted small">Blocklist check against the last build (which feeds list it, score, category) plus live DNS and registrar data.</p>
+      <form id="lookupform" class="lookup" autocomplete="off">
+        <input id="q" type="text" inputmode="url" spellcheck="false" placeholder="e.g. 1.2.3.4, 8.8.8.0/24 or tracker.example.com" aria-label="IP or domain">
+        <button class="btn" type="submit">Look up</button>
+      </form>
+      <div id="examples" class="small muted"></div>
+      <div id="lookupresult" aria-live="polite"></div>
     </section>
   </div>
 
-  <section class="card" id="lookupcard">
-    <h2>Look up an IP or domain</h2>
-    <p class="muted small">Blocklist check against the last build (which feeds list it, score, category) plus live DNS and registrar data.</p>
-    <form id="lookupform" class="lookup" autocomplete="off">
-      <input id="q" type="text" inputmode="url" spellcheck="false" placeholder="e.g. 1.2.3.4, 8.8.8.0/24 or tracker.example.com" aria-label="IP or domain">
-      <button class="btn" type="submit">Look up</button>
-    </form>
-    <div id="examples" class="small muted"></div>
-    <div id="lookupresult" aria-live="polite"></div>
-  </section>
-
-  <div class="grid three">
+  <!-- ============================== Feeds -->
+  <div class="panel" data-panel="feeds" hidden>
     <section class="card">
-      <h2>Confirmed by multiple feeds</h2>
-      <p class="muted small">How many feeds list the same entry. More feeds, more confidence.</p>
-      <div id="corro"></div>
-    </section>
-    <section class="card wide2">
-      <div class="row between">
-        <div>
-          <h2>Feed overlap</h2>
-          <p class="muted small">Share of the row feed's entries that are also in the column feed (%). High values mean duplicates.</p>
-        </div>
-        <div class="seg" role="group" aria-label="Choose type">
-          <button id="ov-domain" aria-pressed="true">Domains</button>
-          <button id="ov-ip" aria-pressed="false">IPs</button>
-        </div>
+      <div class="row between wrap">
+        <div><h2>Feeds</h2><p class="muted small">Source, weight, size, unique contribution and trend. Unique = entries that no other feed has: a low value means the feed is mostly redundant.</p></div>
+        <button class="btn" id="feed-add-toggle" type="button">Add feed</button>
       </div>
-      <div id="overlap" class="scroll"></div>
+      <form id="feed-form" class="feedform" hidden autocomplete="off">
+        <label class="field">Name<input id="ff-name" type="text" placeholder="my-list" maxlength="40"></label>
+        <label class="field wideurl">URL<input id="ff-url" type="text" placeholder="https://example.com/list.txt" spellcheck="false"></label>
+        <label class="field">Type
+          <select id="ff-kind"><option value="domain">Domains (block)</option><option value="ip">IPs (block)</option>
+            <option value="allow_domain">Domains (allow)</option><option value="allow_ip">IPs (allow)</option></select></label>
+        <label class="field" id="ff-cat-wrap">Category<input id="ff-cat" type="text" list="ff-cats" placeholder="security" maxlength="24"><datalist id="ff-cats"></datalist></label>
+        <label class="field">Weight<input id="ff-weight" type="number" min="1" max="10" value="1"></label>
+        <div class="formbtns">
+          <button class="btn ghost" id="ff-test" type="button">Test download</button>
+          <button class="btn" id="ff-save" type="submit">Save feed</button>
+        </div>
+        <div id="ff-result" class="ffresult" aria-live="polite"></div>
+      </form>
+      <div class="scroll"><table id="feeds"></table></div>
     </section>
+    <div class="grid three">
+      <section class="card">
+        <h2>Confirmed by multiple feeds</h2>
+        <p class="muted small">How many feeds list the same entry. More feeds, more confidence.</p>
+        <div id="corro"></div>
+      </section>
+      <section class="card wide2">
+        <div class="row between">
+          <div>
+            <h2>Feed overlap</h2>
+            <p class="muted small">Share of the row feed's entries that are also in the column feed (%). High values mean duplicates.</p>
+          </div>
+          <div class="seg" role="group" aria-label="Choose type">
+            <button id="ov-domain" aria-pressed="true">Domains</button>
+            <button id="ov-ip" aria-pressed="false">IPs</button>
+          </div>
+        </div>
+        <div id="overlap" class="scroll"></div>
+      </section>
+    </div>
   </div>
 
-  <div class="grid two">
-    <section class="card">
-      <h2>Hosting networks</h2>
-      <p class="muted small">Autonomous systems with the most blocked IP entries</p>
-      <div id="asns" class="bars"></div>
-    </section>
-    <section class="card">
-      <h2>Top-level domains</h2>
-      <p class="muted small">Where the blocked domains are registered</p>
-      <div id="tlds" class="bars"></div>
-    </section>
+  <!-- ============================== Lists -->
+  <div class="panel" data-panel="lists" hidden>
+    <div class="grid two even">
+      <section class="card">
+        <h2>Delivery</h2>
+        <p class="muted small">Lists that Pi-hole and UniFi fetch, and when they were last fetched</p>
+        <p class="small muted" id="list-token-note"></p>
+        <div id="delivery"></div>
+      </section>
+      <section class="card">
+        <h2>Changes since the last build</h2>
+        <p class="muted small">Entries added and removed per list</p>
+        <div id="changes"></div>
+      </section>
+    </div>
   </div>
 
-  <section class="card">
-    <h2>Feeds</h2>
-    <p class="muted small">Source, score weight and size over the last builds</p>
-    <div class="scroll"><table id="feeds"></table></div>
-  </section>
-
-  <div class="grid two">
+  <!-- ============================== Settings -->
+  <div class="panel" data-panel="settings" hidden>
     <section class="card">
-      <h2>Delivery</h2>
-      <p class="muted small">Lists that Pi-hole and UniFi fetch, and when they were last fetched</p>
-      <div id="delivery"></div>
+      <div class="row between wrap">
+        <div><h2>Build</h2><p class="muted small" id="build-state">Lists are rebuilt on a schedule. Changes made here apply to the next build.</p></div>
+        <button class="btn" id="rebuild" type="button">Rebuild now</button>
+      </div>
     </section>
+    <div class="grid two even">
+      <section class="card">
+        <h2>Always allow</h2>
+        <p class="muted small">Domains (with their subdomains) or networks that are never blocked, one per line. This overrides every feed.</p>
+        <textarea id="set-allow" rows="7" spellcheck="false" aria-label="Allowlist"></textarea>
+        <div class="inline"><button class="btn" id="save-allow" type="button">Save allowlist</button><span class="small muted" id="allow-msg"></span></div>
+      </section>
+      <section class="card">
+        <h2>Always block</h2>
+        <p class="muted small">Extra domains to block, one per line. They end up in <code>domains-custom.txt</code>.</p>
+        <textarea id="set-block" rows="7" spellcheck="false" aria-label="Extra blocked domains"></textarea>
+        <div class="inline"><button class="btn" id="save-block" type="button">Save blocks</button><span class="small muted" id="block-msg"></span></div>
+      </section>
+    </div>
+    <div class="grid two even">
+      <section class="card">
+        <h2>Minimum score per category</h2>
+        <p class="muted small">An entry is only blocked when the weights of the feeds listing it add up to at least this value.</p>
+        <div id="minscores"></div>
+      </section>
+      <section class="card">
+        <h2>Backup</h2>
+        <p class="muted small">Everything you changed in this dashboard (feeds, allow/block, scores, weights) as one file.</p>
+        <div class="inline">
+          <a class="btn ghost" href="/api/settings/export" download="wardwire-settings.json">Export</a>
+          <label class="btn ghost filebtn">Import<input id="import-file" type="file" accept="application/json,.json" hidden></label>
+          <span class="small muted" id="backup-msg"></span>
+        </div>
+      </section>
+    </div>
+    <div class="grid two even">
+      <section class="card">
+        <h2>Sessions</h2>
+        <p class="muted small">Browsers signed in with your account.</p>
+        <div id="sessions"></div>
+      </section>
+      <section class="card">
+        <h2>Audit log</h2>
+        <p class="muted small">Sign-ins and changes (newest first).</p>
+        <div id="audit" class="scroll audit"></div>
+      </section>
+    </div>
     <section class="card">
-      <h2>Changes since the last build</h2>
-      <p class="muted small">Entries added and removed per list</p>
-      <div id="changes"></div>
+      <h2>Changelog</h2>
+      <pre id="changelog" class="changelog"></pre>
     </section>
   </div>
 </main>
@@ -111,5 +236,6 @@
 <script src="/static/vendor/d3.min.js"></script>
 <script src="/static/vendor/topojson-client.min.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/panels.js"></script>
 </body>
 </html>

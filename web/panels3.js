@@ -25,7 +25,7 @@
     try { SYNC = await api("/api/sync/status"); } catch { SYNC = {}; }
     applyMode();
     renderSync();
-    if (isAdmin()) loadUsers().catch(() => {});
+    if (isAdmin()) { loadUsers().catch(() => {}); loadAlerts(); }
   }
 
   // ------------------------------------------------------------ history
@@ -230,6 +230,38 @@
     $("sync-now").disabled = false;
   });
 
+  // ------------------------------------------------------------ alerts
+  let AL = null;
+  const NUMS = [["checks_needed", "Checks in a row before alerting", "Each check is 5 minutes apart. 3 means a problem must last about 15 minutes."],
+    ["cooldown_min", "Minutes between mails", "At most one problem mail in this time. 0 = no limit."],
+    ["drift_tolerance", "Gravity difference tolerated", "Domains by which the two Pi-holes may differ before it counts as out of sync."],
+    ["security_hits", "Security hits per client (24 h)", "Queries to security-listed domains from one client before it counts."]];
+  async function loadAlerts() {
+    try { AL = await api("/api/alerts"); } catch { return; }
+    const s = AL.settings;
+    $("al-unmute").hidden = !AL.muted;
+    $("al-sub").textContent = AL.muted ? `Muted until ${new Date(s.mute_until * 1000).toLocaleString()} (local time). Nothing is sent meanwhile.` : "Choose which problems are reported and how often. Pi-hole checks run every 5 minutes.";
+    const cb = (k, label) => `<label class="alrow"><input type="checkbox" data-al="${k}" ${s[k] ? "checked" : ""}> ${esc(label)}</label>`;
+    $("al-form").innerHTML = `<h3>Report these problems</h3>${Object.entries(AL.categories).map(([k, l]) => cb(k, l)).join("")}
+      <h3>How</h3>${Object.entries(AL.channels).map(([k, l]) => cb(k, l)).join("")}
+      ${AL.mail_configured ? "" : `<p class="warn small"><b aria-hidden="true">!</b> No mail server set up (Connections, Mail alerts), so no mails are sent.</p>`}
+      <h3>Limits</h3><div class="connrow">${NUMS.map(([k, l, h]) => `<label class="field">${esc(l)}<input type="number" min="0" data-al="${k}" value="${s[k]}"><span class="src">${esc(h)}</span></label>`).join("")}</div>
+      <p class="small muted">${AL.active.length ? `Open problems being reported: ${AL.active.map(esc).join("; ")}` : "No open Pi-hole problems."}${AL.last_mail ? ` Last problem mail: ${esc(ago(new Date(AL.last_mail * 1000).toISOString()))}.` : ""}</p>
+      <div class="inline"><button class="btn" id="al-save" type="button">Save alerts</button><span class="small muted" id="al-msg" aria-live="polite"></span></div>`;
+  }
+  $("alerts-card").addEventListener("click", async (e) => {
+    const m = e.target.closest("[data-mute]"), sv = e.target.closest("#al-save");
+    if (!m && !sv) return;
+    let values;
+    if (m) values = { mute_hours: +m.dataset.mute };
+    else {
+      values = {};
+      for (const i of $("al-form").querySelectorAll("[data-al]")) values[i.dataset.al] = i.type === "checkbox" ? i.checked : i.value;
+    }
+    try { await api("/api/alerts", { values }); await loadAlerts(); $("al-msg").textContent = m ? "" : "Saved."; }
+    catch (er) { const msg = $("al-msg"); if (msg) msg.textContent = er.message; else alert(er.message); }
+  });
+
   // ------------------------------------------------------------ settings: sub-tabs and collapsible cards
   const subKey = "ww-sub";
   function showSub(name) {
@@ -243,7 +275,7 @@
   showSub(sub);
 
   const accKey = "ww-acc";
-  const openSet = () => { try { return new Set(JSON.parse(localStorage.getItem(accKey) || "null") || ["Build", "Preview changes"]); } catch { return new Set(["Build", "Preview changes"]); } };
+  const openSet = () => { try { return new Set(JSON.parse(localStorage.getItem(accKey) || "null") || ["Build", "Preview changes", "Alerts"]); } catch { return new Set(["Build", "Preview changes", "Alerts"]); } };
   function setupAccordions() {
     const open = openSet();
     for (const card of document.querySelectorAll('[data-panel="settings"] .subpanel .card')) {
@@ -270,13 +302,39 @@
   }
   setupAccordions();
 
+  // ------------------------------------------------------------ mobile: status banner, menu sheet, bell
+  function renderBanner() {
+    const b = $("banner"), ps = (D && D.problems) || [], n = ps.length;
+    const feeds = (D && D.feeds) || [];
+    b.className = "card banner " + (n ? "warn" : "good");
+    b.innerHTML = n
+      ? `<span class="bi" aria-hidden="true">!</span><div><b>${n} ${n === 1 ? "thing needs" : "things need"} you</b><div class="small"><a href="#feeds">${esc(String(ps[0].name || ps[0]).split(" (")[0].slice(0, 70))}${n > 1 ? ` and ${n - 1} more` : ""}</a></div></div>`
+      : `<span class="bi" aria-hidden="true">✓</span><div><b>All good</b><div class="small">${fmt(feeds.length)} feeds are healthy. Nothing needs you right now.</div></div>`;
+  }
+  const sheet = $("menusheet"), back = $("menubackdrop");
+  function menu(open) {
+    sheet.hidden = back.hidden = !open;
+    $("menubtn").setAttribute("aria-expanded", String(open));
+  }
+  $("menubtn").addEventListener("click", () => menu(sheet.hidden));
+  back.addEventListener("click", () => menu(false));
+  sheet.addEventListener("click", (e) => { if (e.target.closest("a")) menu(false); });
+  $("m-customize").addEventListener("click", () => { menu(false); $("customize").click(); });
+  $("m-theme").addEventListener("click", () => { menu(false); $("theme").click(); });
+  $("m-logout").addEventListener("click", () => { menu(false); $("logout").click(); });
+  $("bell").addEventListener("click", () => { try { localStorage.setItem("ww-sub", "connections"); } catch {} });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu(false); });
+  function markMenu(tab) { const on = tab === "lists" || tab === "settings"; if (on) $("menubtn").setAttribute("aria-current", "page"); else $("menubtn").removeAttribute("aria-current"); }
+  window.addEventListener("hashchange", () => markMenu(location.hash.slice(1)));
+  markMenu(location.hash.slice(1));
+
   // ------------------------------------------------------------ wiring
   document.addEventListener("ww:data", (e) => {
     D = e.detail;
-    renderQuarantine(); setupExport();
+    renderBanner(); renderQuarantine(); setupExport();
     renderHistory(); renderDest();
   });
-  document.addEventListener("ww:tab", (e) => { if (e.detail === "settings") { pollPreview().catch(() => {}); if (isAdmin()) loadUsers().catch(() => {}); } });
+  document.addEventListener("ww:tab", (e) => { markMenu(e.detail); if (e.detail === "settings") { pollPreview().catch(() => {}); if (isAdmin()) loadUsers().catch(() => {}); } });
   document.addEventListener("ww:connections", () => { api("/api/sync/status").then((s) => { SYNC = s; applyMode(); renderSync(); }).catch(() => {}); });
   loadMode();
 })();

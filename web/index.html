@@ -14,25 +14,37 @@
   <a class="brand" href="#overview"><img src="/static/logo.svg" width="26" height="26" alt="">wardwire</a>
   <div id="status" class="chip" role="status"></div>
   <div class="spacer"></div>
+  <a id="bell" href="#settings" aria-label="Alert settings"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h12l-1.500-2V10a4.500 4.500 0 0 0-9 0v5z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></a>
   <div id="buildinfo" class="muted small"></div>
   <a class="btn ghost" href="/account" id="account-link">Account</a>
   <button id="logout" class="btn ghost" type="button">Sign out</button>
   <button id="theme" class="btn ghost" title="Switch light/dark" aria-label="Switch colour scheme"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.500" fill="none" stroke="currentColor" stroke-width="1.500"/><path d="M8 1.500a6.500 6.500 0 0 1 0 13Z" fill="currentColor"/></svg></button>
 </header>
 <nav class="tabs" id="tabs" aria-label="Sections">
-  <a href="#overview" data-tab="overview">Overview</a>
-  <a href="#pihole" data-tab="pihole">Pi-hole</a>
-  <a href="#feeds" data-tab="feeds">Feeds</a>
+  <a href="#overview" data-tab="overview"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/></svg><span>Overview</span></a>
+  <a href="#pihole" data-tab="pihole"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Pi-hole</span></a>
+  <a href="#feeds" data-tab="feeds"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".6"/><circle cx="3" cy="12" r=".6"/><circle cx="3" cy="19" r=".6"/></svg><span>Feeds</span></a>
   <a href="#lists" data-tab="lists">Lists</a>
   <a href="#settings" data-tab="settings">Settings</a>
   <span class="spacer"></span>
+  <button id="menubtn" class="menubtn" type="button" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
   <button id="customize" class="btn ghost" type="button" aria-haspopup="dialog" aria-expanded="false">Customize</button>
 </nav>
+<div id="menubackdrop" hidden></div>
+<div id="menusheet" role="dialog" aria-label="Menu" hidden>
+  <a href="#lists" data-menu="lists">Lists</a>
+  <a href="#settings" data-menu="settings">Settings</a>
+  <button type="button" id="m-customize">Customize</button>
+  <a href="/account">Account</a>
+  <button type="button" id="m-theme">Switch light or dark</button>
+  <button type="button" id="m-logout">Sign out</button>
+</div>
 <div id="custpanel" class="custpanel" role="dialog" aria-label="Customize" hidden></div>
 
 <main>
   <!-- ============================== Overview -->
   <div class="panel" data-panel="overview">
+    <section class="card banner" id="banner" data-widget="banner" data-label="Status banner" role="status"></section>
     <section class="kpis" id="kpis" data-widget="kpis" data-label="Key figures" aria-label="Key figures"></section>
     <section id="ph-strip" class="kpis" data-widget="phstrip" data-label="Pi-hole status tiles" aria-label="Pi-hole status"></section>
     <section class="card" id="lookupcard" data-widget="lookup" data-label="Look up an IP or domain">
@@ -265,6 +277,13 @@
       <div id="conn-tiles" class="tiles"></div>
       <div id="conn-backdrop" hidden></div>
       <div id="conn-form" class="connform"></div>
+    </section>
+    <section class="card" id="alerts-card" data-admin>
+      <div class="row between wrap">
+        <div><h2>Alerts</h2><p class="muted small" id="al-sub">Choose which problems are reported and how often. Pi-hole checks run every 5 minutes.</p></div>
+        <div class="inline"><button class="btn ghost small" data-mute="1" type="button">Mute 1 h</button><button class="btn ghost small" data-mute="24" type="button">Mute 24 h</button><button class="btn ghost small" data-mute="0" id="al-unmute" type="button" hidden>Unmute</button></div>
+      </div>
+      <div id="al-form"></div>
     </section>
     <section class="card" id="sync-card" data-admin>
       <div class="row between wrap">

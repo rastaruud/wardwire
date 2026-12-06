@@ -313,6 +313,8 @@ def test_notify_mail(tmp_path, monkeypatch):
     assert "Subject: wardwire: problems" in m["data"] and "feed x: error" in m["data"]
     notify.notify_if_changed(cfg, ["feed x: error"])        # unchanged -> no second mail
     assert len(mails) == 1
+    from wardwire import alerts
+    alerts.update(cfg, {"recovery": True})                    # all-clear mails are opt-in
     notify.notify_if_changed(cfg, [])                         # all clear
     assert len(mails) == 2 and "healthy again" in mails[1]["data"]
     # server unreachable: no crash, marker stays -> retry on the next build

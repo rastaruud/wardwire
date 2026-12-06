@@ -266,11 +266,18 @@ select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
   main { padding: 12px 12px 4px; }
   .tabs { position: fixed; top: auto; bottom: 0; left: 0; right: 0; z-index: 20; padding: 0; justify-content: space-around; gap: 0;
     border-top: 1px solid var(--border); border-bottom: 0; background: var(--surface); overflow: visible; }
-  .tabs a { flex: 1; text-align: center; padding: 14px 2px 12px; font-size: 12.5px; border-bottom: 0; border-top: 3px solid transparent; }
-  .tabs a[aria-current="page"] { border-top-color: var(--accent); }
-  .tabs .spacer { display: none; }
-  #customize { position: fixed; right: 12px; bottom: 72px; z-index: 21; background: var(--surface); box-shadow: 0 2px 10px rgba(0,0,0,.35); border-radius: 999px; padding: 8px 14px; }
-  .custpanel { top: auto; bottom: 120px; right: 12px; left: 12px; width: auto; max-height: 60vh; }
+  .tabs a, .tabs .menubtn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 2px 8px; font-size: 12px; border: 0; background: none; color: var(--ink2); font-family: inherit; min-height: 58px; cursor: pointer; }
+  .tabs a[aria-current="page"], .tabs .menubtn[aria-current="page"] { color: var(--accent); border: 0; }
+  .tabs a[data-tab="lists"], .tabs a[data-tab="settings"], .tabs .spacer, #customize, #logout { display: none; }
+  .ic { display: block; }
+  .tabs .ic { width: 24px; height: 24px; }
+  #bell { display: inline-flex; padding: 6px; color: var(--ink); }
+  #bell .ic { width: 22px; height: 22px; }
+  .custpanel { top: auto; bottom: 70px; right: 12px; left: 12px; width: auto; max-height: 60vh; }
+  #menubackdrop { position: fixed; inset: 0; z-index: 22; background: rgba(0,0,0,.45); }
+  #menusheet { position: fixed; left: 8px; right: 8px; bottom: 66px; z-index: 23; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 6px; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+  #menusheet a, #menusheet button { text-align: left; font: inherit; font-size: 16px; padding: 14px 14px; border: 0; background: none; color: var(--ink); border-radius: 10px; text-decoration: none; cursor: pointer; }
+  #menusheet a:active, #menusheet button:active { background: var(--surface2); }
   .kpis { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .kpi .v { font-size: 24px; }
   .grid { gap: 12px; }
@@ -320,3 +327,20 @@ select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
 .acc.closed { padding-bottom: 12px; }
 .acc > .acchead h2 { margin-bottom: 0; }
 .acc:not(.closed) > .acchead { margin-bottom: 8px; }
+
+.alrow { display: block; padding: 3px 0; }
+#al-form h3 { margin: 14px 0 4px; font-size: 13px; }
+
+/* ---- mobile app look: desktop hides these ---- */
+.ic, .menubtn, #bell, #menusheet, #menubackdrop { display: none; }
+#menusheet[hidden], #menubackdrop[hidden] { display: none !important; }
+.banner { display: flex; gap: 14px; align-items: center; border-width: 1px; }
+.banner .bi { font-size: 26px; font-weight: 600; width: 34px; text-align: center; }
+.banner.good { background: color-mix(in srgb, var(--good) 14%, var(--surface)); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+.banner.good b, .banner.good .bi { color: var(--good); }
+.banner.warn { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.banner.warn b, .banner.warn .bi { color: var(--warn); }
+@media (max-width: 700px) {
+  .ic { display: block; } #bell { display: inline-flex; } .tabs .menubtn { display: flex; }
+  #menusheet:not([hidden]) { display: flex; } #menubackdrop:not([hidden]) { display: block; }
+}

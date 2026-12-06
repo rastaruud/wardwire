@@ -281,3 +281,6 @@ PYTHONPATH=src pytest -q
 - **Preview**: Settings > Preview build, nothing is published.
 - **Export**: Feeds tab (CSV/JSON); lookup results have export buttons.
 - **Replica**: primary sets `SYNC_TOKEN`; replica sets `SYNC_FROM` and `SYNC_FROM_TOKEN`. Only settings are copied, connections stay local.
+
+## Alerts
+Settings > Connections > Alerts controls what is mailed. A problem is reported once when it has lasted `checks in a row` checks (5 min apart); mails are limited by `minutes between mails`. Defaults: drift and security alerts off, all-clear off. Stored in `state/alerts.json`.

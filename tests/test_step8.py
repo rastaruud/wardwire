@@ -203,3 +203,30 @@ def test_replica_settings_are_read_only(web, monkeypatch):
     monkeypatch.setenv("SYNC_FROM", "http://127.0.0.1:9")
     st, res = _post(web, "/api/settings", {"op": "add_block", "items": ["x.example"]}, h)
     assert st == 409 and "primary" in res["error"]
+
+
+# ---------------------------------------------------------------- alert settings / de-duplication
+def test_monitor_debounce_cooldown_and_categories(cluster, env, monkeypatch):
+    import json as _j
+    from wardwire import alerts, notify, pihole
+    cfg = env.cfg
+    sent = []
+    monkeypatch.setattr(notify, "send_mail", lambda c, s, b: sent.append((s, b)))
+    monkeypatch.setattr(notify, "send_webhook", lambda *a, **k: True)
+    cfg.smtp_host, cfg.mail_from, cfg.mail_to = "x", "a@b.c", ["d@e.f"]
+    alerts.update(cfg, {"checks_needed": 2, "cooldown_min": 60, "recovery": True})
+    mon = pihole.Monitor(cfg, lambda: cluster)
+    cluster.nodes[1].url = "http://127.0.0.1:1"                      # node 2 is down
+    mon.check_once(); assert not sent                                   # first sighting: wait
+    mon.check_once(); assert len(sent) == 1 and "not reachable" in sent[0][1]
+    mon.check_once(); mon.check_once(); assert len(sent) == 1          # same problem: no repeat
+    snap = {"enabled": True, "nodes": [], "drift": {"comparable": True, "in_sync": False, "lists_only_a": [], "lists_only_b": [], "gravity_diff": 50}}
+    assert not pihole.problem_items(snap, 5, 1000)                       # below tolerance
+    assert pihole.problem_items(snap, 5, 10)
+    alerts.update(cfg, {"pihole_down": False})
+    mon.check_once(); assert len(sent) == 1                             # category off: silent, no 'clear' spam
+    alerts.update(cfg, {"mute_hours": 1})
+    assert alerts.muted(alerts.load(cfg))
+    import pytest
+    with pytest.raises(Exception):
+        alerts.update(cfg, {"checks_needed": 0})

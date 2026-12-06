@@ -514,29 +514,38 @@ class Cluster:
 
 # --------------------------------------------------------------------------- alerts
 
-def problems_from(snap: dict, hits_threshold: int = 5) -> list[str]:
-    out: list[str] = []
+def problem_items(snap: dict, hits_threshold: int = 5, drift_tolerance: int = 0) -> list[dict]:
+    """Problems with a stable key (no numbers in it) and a category, so alerts can be filtered and de-duplicated."""
+    out: list[dict] = []
+
+    def add(key, cat, text):
+        out.append({"key": key, "cat": cat, "text": text})
     if not snap.get("enabled"):
         return out
     for n in snap["nodes"]:
         if not n["online"]:
-            out.append(f"Pi-hole {n['name']} is not reachable ({n.get('error', 'unknown error')})")
+            add(f"down:{n['name']}", "pihole_down", f"Pi-hole {n['name']} is not reachable ({n.get('error', 'unknown error')})")
         elif n.get("blocking") not in ("enabled", None):
-            out.append(f"Blocking is {n['blocking']} on Pi-hole {n['name']}")
+            add(f"blocking:{n['name']}", "blocking_off", f"Blocking is {n['blocking']} on Pi-hole {n['name']}")
     vip = snap.get("vip") or {}
     if vip.get("configured"):
         if not vip.get("online"):
-            out.append(f"The VIP {vip.get('url')} does not answer ({vip.get('error', 'unknown error')})")
+            add("vip-down", "pihole_down", f"The VIP {vip.get('url')} does not answer ({vip.get('error', 'unknown error')})")
         elif vip.get("holder") is None and not vip.get("note"):
-            out.append("The VIP answers, but no node could be matched as its holder")
+            add("vip-holder", "vip", "The VIP answers, but no node could be matched as its holder")
     d = snap.get("drift") or {}
     if d.get("comparable") and not d.get("in_sync"):
-        out.append(f"Pi-holes are out of sync: {len(d['lists_only_a']) + len(d['lists_only_b'])} different adlists, "
-                   f"gravity differs by {d['gravity_diff']} domains")
+        lists = len(d["lists_only_a"]) + len(d["lists_only_b"])
+        if lists or d["gravity_diff"] > drift_tolerance:
+            add("drift", "drift", f"Pi-holes are out of sync: {lists} different adlists, gravity differs by {d['gravity_diff']} domains")
     for c in (snap.get("security") or {}).get("clients", []):
         if c["count"] >= hits_threshold:
-            out.append(f"Client {c['client']}: {c['count']} queries to security-listed domains in the last 24 h")
+            add(f"sec:{c['client']}", "security", f"Client {c['client']}: {c['count']} queries to security-listed domains in the last 24 h")
     return out
+
+
+def problems_from(snap: dict, hits_threshold: int = 5) -> list[str]:
+    return [i["text"] for i in problem_items(snap, hits_threshold)]
 
 
 class Monitor(threading.Thread):
@@ -548,29 +557,52 @@ class Monitor(threading.Thread):
         self.marker = cfg.state_dir / "pihole_alerts.json"
 
     def check_once(self) -> list[str]:
-        from . import notify
+        from . import alerts, notify
         cluster = self.get_cluster()
         if not cluster.enabled:
             return []
-        threshold = int(os.environ.get("PIHOLE_ALERT_HITS", "5") or 5)
+        a = alerts.load(self.cfg)
         snap = cluster.snapshot(force=True)
-        probs = problems_from(snap, threshold)
-        today = time.strftime("%Y-%m-%d", time.gmtime())
-        digest = "\n".join(sorted(probs)) + ("|" + today if any("security" in p for p in probs) else "")
-        prev = None
-        if self.marker.exists():
-            try:
-                prev = json.loads(self.marker.read_text()).get("digest")
-            except (ValueError, OSError):
-                pass
-        if digest != prev and (probs or prev):
-            subject = "wardwire: Pi-hole problems" if probs else "wardwire: Pi-hole all clear"
-            body = ("\n".join(f"- {p}" for p in probs)) if probs else "All Pi-hole checks are healthy again."
-            notify.send_webhook(subject, body, probs)
-            if self.cfg.smtp_host and self.cfg.mail_from and self.cfg.mail_to:
+        items = problem_items(snap, a["security_hits"], a["drift_tolerance"])
+        try:
+            st = json.loads(self.marker.read_text())
+            if "keys" not in st:
+                st = {}
+        except (ValueError, OSError):
+            st = {}
+        old = st.get("keys", {})
+        keys: dict = {}
+        for i in items:
+            if a.get(i["cat"], True):
+                e = old.get(i["key"], {"n": 0, "notified": False})
+                keys[i["key"]] = {"n": e["n"] + 1, "notified": e["notified"], "text": i["text"]}
+        need, now = a["checks_needed"], time.time()
+        due = [e for e in keys.values() if e["n"] >= need and not e["notified"]]
+        active = [e["text"] for e in keys.values() if e["n"] >= need]
+        send = None
+        if due and not alerts.muted(a) and now - st.get("last_mail", 0) >= a["cooldown_min"] * 60:
+            send = ("wardwire: Pi-hole problems", "\n".join(f"- {t}" for t in active), active)
+            for e in keys.values():
+                if e["n"] >= need:
+                    e["notified"] = True
+            st["had_alert"] = True
+            st["last_mail"] = now
+        elif not active and st.get("had_alert") and not alerts.muted(a):
+            st["had_alert"] = False
+            raw = {i["key"] for i in items}
+            fixed = not any(k in raw for k, e in old.items() if e.get("notified"))     # not merely switched off
+            if a["recovery"] and fixed:
+                send = ("wardwire: Pi-hole all clear", "All Pi-hole checks are healthy again.", [])
+        if send:
+            subject, body, probs = send
+            if a["webhook"]:
+                notify.send_webhook(subject, body, probs)
+            if a["mail"] and self.cfg.smtp_host and self.cfg.mail_from and self.cfg.mail_to:
                 notify.send_mail(self.cfg, subject, body)
-            self.marker.write_text(json.dumps({"digest": digest}))
-        return probs
+        st["keys"] = keys
+        st["active"] = active
+        self.marker.write_text(json.dumps(st))
+        return [i["text"] for i in items]
 
     def run(self) -> None:
         while True:

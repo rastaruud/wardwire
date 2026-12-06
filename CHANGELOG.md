@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.6.0
+- Phone layout like an app: bottom bar with icons (Overview, Pi-hole, Feeds, Menu), menu sheet (Lists, Settings, Customize, Account, theme, sign out), bell for alert settings, and a status banner ("All good" or what needs you).
+- Alerts (Settings > Connections): choose which problem types are reported, mail and/or webhook, checks in a row, minutes between mails, drift/security thresholds, mute for 1/24 h. Far fewer mails: numbers changing in a message no longer count as a new problem, drift and security alerts are off by default, all-clear mails are opt-in.
 - Settings reorganised: sub-tabs (General, Connections, Users and security, Info and backup), collapsible cards, and connection tiles that open a form overlay.
 - Pi-hole description (e.g. "Pi-hole 1 (RaspberryPI)"), set in Connections or via PIHOLE_1_DESC / PIHOLE_2_DESC.
 - Several users with roles: admin or read-only viewer (Settings > Users).

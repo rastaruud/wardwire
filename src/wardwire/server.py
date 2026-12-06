@@ -23,7 +23,7 @@ import hmac
 import os
 import time
 
-from . import audit as auditmod, build as buildmod, connections, sync as syncmod, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, settings as settingsmod
+from . import alerts as alertsmod, audit as auditmod, build as buildmod, connections, sync as syncmod, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, settings as settingsmod
 from .auth import SESSION_TTL, Auth, AuthError
 from .config import Config
 from .lookup import Lookup
@@ -334,7 +334,7 @@ def make_handler(app: App):
         def _api_get(self, path: str, url) -> bool:
             s = self._session()
             q = parse_qs(url.query)
-            admin_only = ("/api/audit", "/api/connections", "/api/users", "/api/settings/export")
+            admin_only = ("/api/audit", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export")
             if path in admin_only and s.get("role") != "admin":
                 self._json(403, {"error": "Admin role required"})
                 return True
@@ -368,6 +368,8 @@ def make_handler(app: App):
                 self._json(200, dict(app.pihole.gravity_state))
             elif path == "/api/connections":
                 self._json(200, connections.describe(cfg))
+            elif path == "/api/alerts":
+                self._json(200, self._alerts_view())
             elif path == "/api/settings":
                 self._json(200, settingsmod.describe(cfg))
             elif path == "/api/settings/export":
@@ -528,6 +530,13 @@ def make_handler(app: App):
                     url = settingsmod.check_url(str(b.get("url", "")))
                     kind = str(b.get("kind", "domain"))
                     return self._json(200, feedtest.test_feed(cfg, url, kind))
+                if path == "/api/alerts":
+                    vals = b.get("values")
+                    if not isinstance(vals, dict):
+                        raise connections.ConnectionsError("values missing")
+                    alertsmod.update(cfg, vals)
+                    app.audit.log("alerts", user, ip, "changed: " + ", ".join(sorted(vals)))
+                    return self._json(200, {"ok": True, **self._alerts_view()})
                 if path == "/api/connections":
                     vals = b.get("values")
                     if not isinstance(vals, dict):
@@ -608,6 +617,16 @@ def make_handler(app: App):
                     n += 1
             finally:
                 con.close()
+
+        def _alerts_view(self) -> dict:
+            try:
+                st = json.loads((cfg.state_dir / "pihole_alerts.json").read_text())
+            except (OSError, ValueError):
+                st = {}
+            a = alertsmod.load(cfg)
+            return {"settings": a, "categories": alertsmod.CATEGORIES, "channels": alertsmod.CHANNELS, "muted": alertsmod.muted(a),
+                    "active": st.get("active", []), "last_mail": st.get("last_mail", 0),
+                    "mail_configured": bool(cfg.smtp_host and cfg.mail_from and cfg.mail_to)}
 
         def _users_op(self, s: dict, b: dict, ip: str) -> None:
             op, uid = str(b.get("op", "")), int(b.get("id") or 0)

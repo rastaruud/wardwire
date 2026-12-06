@@ -95,7 +95,9 @@ def kuma_heartbeat(ok: bool, msg: str = "") -> bool:
 
 def notify_if_changed(cfg: Config, problems: list[str]) -> None:
     marker = cfg.state_dir / "last_notified.json"
-    digest = hashlib.sha256("\n".join(sorted(problems)).encode()).hexdigest()
+    import re
+    from . import alerts
+    digest = hashlib.sha256(re.sub(r"\d+", "#", "\n".join(sorted(problems))).encode()).hexdigest()   # numbers change all the time
     prev = None
     if marker.exists():
         try:
@@ -103,11 +105,16 @@ def notify_if_changed(cfg: Config, problems: list[str]) -> None:
         except (ValueError, OSError):
             prev = None
     heartbeat(not problems, f"{len(problems)} problems" if problems else "OK")
-    if digest == prev:
+    a = alerts.load(cfg)
+    if digest == prev or alerts.muted(a):
         return
-    send_webhook("wardwire: problems" if problems else "wardwire: all clear",
-                 "\n".join(problems[:30]) if problems else "All feeds and lists are healthy again.", problems)
-    if not (cfg.smtp_host and cfg.mail_from and cfg.mail_to):
+    if not a["feeds"] or (problems == [] and not a["recovery"]):
+        marker.write_text(json.dumps({"digest": digest}))
+        return
+    if a["webhook"]:
+        send_webhook("wardwire: problems" if problems else "wardwire: all clear",
+                     "\n".join(problems[:30]) if problems else "All feeds and lists are healthy again.", problems)
+    if not a["mail"] or not (cfg.smtp_host and cfg.mail_from and cfg.mail_to):
         marker.write_text(json.dumps({"digest": digest}))
         return
     if problems:

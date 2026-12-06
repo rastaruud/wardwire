@@ -80,6 +80,7 @@ class App:
         nodes, vip = piholemod.nodes_from_env()
         self.pihole = piholemod.Cluster(nodes, vip, self.cfg.public_dir)
         self.pihole.geo_dir = self.cfg.geo_dir
+        self.pihole.state_dir = self.cfg.state_dir
         self.list_token = os.environ.get("LIST_TOKEN", "").strip()
         self.metrics_token = os.environ.get("METRICS_TOKEN", "").strip()
         if os.environ.get("PIHOLE_MONITOR", "true").lower() not in ("0", "false", "no") and self._monitor is None:
@@ -700,11 +701,19 @@ def make_handler(app: App):
                     note = f" Missing groups are created on the first real sync: {', '.join(missing)}." if missing else ""
                     return {"ok": True, "message": f"connected, {len(names)} firewall groups found." + note}
                 if what == "webhook":
-                    ok = notifymod.send_webhook("wardwire: test", "Test message from the dashboard")
-                    k = notifymod.kuma_heartbeat(True, "test") if os.environ.get("UPTIME_KUMA_URL") else None
-                    if not ok and k is None:
-                        return {"ok": False, "error": "no webhook / Uptime Kuma URL configured or not reachable"}
-                    return {"ok": bool(ok or k), "message": "webhook " + ("ok" if ok else "-") + (", Uptime Kuma " + ("ok" if k else "failed") if k is not None else "")}
+                    env = os.environ
+                    res = []
+                    if env.get("WEBHOOK_URL"):
+                        res.append("webhook " + ("ok" if notifymod.send_webhook("wardwire: test", "Test message from the dashboard") else "failed"))
+                    if env.get("NTFY_URL"):
+                        res.append("ntfy " + ("ok" if notifymod.send_ntfy("wardwire: test", "Test message from the dashboard") else "failed"))
+                    if env.get("TELEGRAM_BOT_TOKEN") and env.get("TELEGRAM_CHAT_ID"):
+                        res.append("Telegram " + ("ok" if notifymod.send_telegram("wardwire: test", "Test message from the dashboard") else "failed"))
+                    if env.get("UPTIME_KUMA_URL"):
+                        res.append("Uptime Kuma " + ("ok" if notifymod.kuma_heartbeat(True, "test") else "failed"))
+                    if not res:
+                        return {"ok": False, "error": "nothing configured yet (webhook, ntfy, Telegram or Uptime Kuma)"}
+                    return {"ok": all(x.endswith("ok") for x in res), "message": ", ".join(res)}
             except Exception as e:                           # a test must never crash the server
                 log.exception("connection test failed: %s", what)
                 return {"ok": False, "error": str(getattr(e, "reason", e))[:200]}

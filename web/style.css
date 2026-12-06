@@ -372,3 +372,21 @@ select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
 .lg-ERROR, .lg-CRITICAL { background: color-mix(in srgb, var(--crit) 10%, transparent); }
 .ro [data-admin] { display: none !important; }
 @media (max-width: 700px) { .logbox { height: 60vh; font-size: 11.5px; } }
+
+/* ---- blocked queries line chart ---- */
+:root { --c1: #1f7a6c; --c2: #b06a00; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --c1: #4fb8a8; --c2: #e6a644; } }
+:root[data-theme="dark"] { --c1: #4fb8a8; --c2: #e6a644; }
+.chartwrap { position: relative; }
+.chartwrap svg { width: 100%; height: auto; display: block; }
+.cgrid { stroke: var(--grid); stroke-width: 1; } .cax { fill: var(--ink2); font-size: 11px; }
+.cl { fill: none; stroke-width: 2; stroke-linejoin: round; } .cl.c1 { stroke: var(--c1); } .cl.c2 { stroke: var(--c2); }
+.cl.cprev { stroke-dasharray: 5 4; opacity: .55; stroke-width: 1.5; }
+.cdot.c1 { fill: var(--c1); } .cdot.c2 { fill: var(--c2); }
+.ccross { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 2 3; }
+.ctip { position: absolute; top: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; pointer-events: none; box-shadow: 0 4px 16px rgba(0,0,0,.3); white-space: nowrap; z-index: 3; }
+.lgrow { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 8px; font-size: 13px; }
+.lgi { display: inline-flex; align-items: center; gap: 6px; }
+.sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--ink2); }
+.sw.c1 { background: var(--c1); } .sw.c2 { background: var(--c2); }
+.sw.dash { background: repeating-linear-gradient(90deg, var(--ink2) 0 4px, transparent 4px 7px); }

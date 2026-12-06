@@ -284,3 +284,37 @@ def test_log_buffer_filters_and_redacts(tmp_path, monkeypatch):
     b2 = logbuf.Buffer(tmp_path / "l.jsonl")                              # survives a restart
     assert len(b2.query()["entries"]) == 2
     assert b.query(since=r["last_id"])["entries"] == []
+
+
+def test_ntfy_and_telegram(monkeypatch):
+    import json as _j
+    from wardwire import notify
+    seen = []
+
+    class R:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    def fake(req, timeout=0):
+        seen.append((req.full_url, dict(req.header_items()), req.data))
+        return R()
+    monkeypatch.setattr(notify.urllib.request, "urlopen", fake)
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.example/topic"); monkeypatch.setenv("NTFY_TOKEN", "tk_1")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:ABC"); monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")
+    assert notify.send_ntfy("wardwire: problems", "- feed x", urgent=True) and notify.send_telegram("t", "m")
+    (u1, h1, d1), (u2, h2, d2) = seen
+    assert u1 == "https://ntfy.example/topic" and h1["Authorization"] == "Bearer tk_1" and h1["Priority"] == "high" and d1 == b"- feed x"
+    assert u2 == "https://api.telegram.org/bot123:ABC/sendMessage" and _j.loads(d2)["chat_id"] == "42"
+    monkeypatch.delenv("NTFY_URL"); monkeypatch.delenv("TELEGRAM_BOT_TOKEN")
+    seen.clear(); assert notify.send_ntfy("a", "b") and notify.send_telegram("a", "b") and not seen   # unset = silently skipped
+
+
+def test_hourly_previous(tmp_path, monkeypatch):
+    import time as _t
+    from wardwire import pihole
+    c = pihole.Cluster.__new__(pihole.Cluster)
+    c.state_dir = tmp_path
+    now_h = int(_t.time()) // 3600 * 3600
+    hist = {"n1": [{"hour": now_h - h * 3600, "total": 10, "blocked": h} for h in (0, 30, 60)]}
+    prev = c._remember(hist)
+    assert [r["blocked"] for r in prev["n1"]] == [30]           # only the 24..47 h window
+    assert (tmp_path / "ph_hourly.json").exists()

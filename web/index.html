@@ -130,14 +130,8 @@
     </section>
     <section class="card" data-widget="phheat" data-label="Blocked queries per hour">
       <h2>Blocked queries, last 24 hours</h2>
-      <p class="muted small">One cell per hour; darker/brighter means more blocked queries. Hover for numbers.</p>
+      <p class="muted small">Blocked queries per hour. The dashed line shows the same hours of the day before. Hover for numbers.</p>
       <div id="ph-heat"></div>
-    </section>
-    <section class="card" data-widget="dnstest" data-label="DNS block test">
-      <h2>Is it blocked?</h2>
-      <p class="muted small">Asks both Pi-holes and the VIP directly (port 53) for a name and shows what each answers.</p>
-      <form id="dnstest-form" class="lookup" autocomplete="off"><input id="dnstest-q" type="text" spellcheck="false" placeholder="e.g. ads.example.com" aria-label="Domain to test"><button class="btn" type="submit">Test</button></form>
-      <div id="dnstest-out" aria-live="polite"></div>
     </section>
     <div class="grid two even" data-widget="phsync" data-label="Sync and security hits">
       <section class="card"><h2>Sync between the nodes</h2><p class="muted small">Adlists and gravity size compared</p><div id="ph-drift"></div></section>

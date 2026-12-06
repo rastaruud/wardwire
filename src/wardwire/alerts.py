@@ -16,10 +16,10 @@ CATEGORIES = {
     "security": "Clients query security-listed domains",
     "feeds": "Feed or build problems",
 }
-CHANNELS = {"mail": "Send e-mails", "webhook": "Call the webhook", "recovery": "Also tell me when everything is fine again"}
+CHANNELS = {"mail": "Send e-mails", "ntfy": "Send to ntfy", "telegram": "Send to Telegram", "webhook": "Call the webhook", "recovery": "Also tell me when everything is fine again"}
 DEFAULTS: dict = {
     "pihole_down": True, "blocking_off": True, "vip": True, "drift": False, "security": False, "feeds": True,
-    "mail": True, "webhook": True, "recovery": False,
+    "mail": True, "ntfy": True, "telegram": True, "webhook": True, "recovery": False,
     "checks_needed": 3,       # a problem must be seen on this many checks in a row (5 min apart)
     "cooldown_min": 120,      # at most one mail per this many minutes
     "drift_tolerance": 1000,  # gravity may differ by this many domains before it counts as drift

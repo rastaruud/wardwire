@@ -344,6 +344,7 @@ class Cluster:
 
     # ---- where do the clients really connect? (top permitted domains -> IPs -> countries)
     geo_dir = None
+    state_dir = None
 
     def destinations(self, force: bool = False) -> dict:
         with self._lock:
@@ -422,10 +423,51 @@ class Cluster:
                 domains |= n.gravity_domains(time.time() - 86400)
             except (PiholeError, urllib.error.URLError, OSError, ValueError):
                 pass
-        res = {"history": hist, "sample_domains": len(domains), "feed_hits": self._feed_hits(domains)}
+        res = {"history": hist, "previous": self._remember(hist), "sample_domains": len(domains), "feed_hits": self._feed_hits(domains)}
         with self._lock:
             self._extra = (time.monotonic(), res)
         return res
+
+    def _remember(self, hist: dict) -> dict:
+        """Keep hourly numbers for 9 days (state/ph_hourly.json) so the dashboard can draw the 24 h before as a dashed line."""
+        if not self.state_dir:
+            return {}
+        path = self.state_dir / "ph_hourly.json"
+        try:
+            store = json.loads(path.read_text())
+        except (OSError, ValueError):
+            store = {}
+        now_h = int(time.time()) // 3600 * 3600
+        for name, rows in hist.items():
+            s = store.setdefault(name, {})
+            for r in rows:
+                s[str(r["hour"])] = {"total": r["total"], "blocked": r["blocked"]}
+            for k in [k for k in s if int(k) < now_h - 9 * 86400]:
+                del s[k]
+        try:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(store))
+            tmp.replace(path)
+        except OSError:
+            pass
+        return {name: [{"hour": int(k), **v} for k, v in s.items() if now_h - 47 * 3600 <= int(k) <= now_h - 24 * 3600]
+                for name, s in store.items()}
+
+    def record_hourly(self) -> None:
+        """Light call for the monitor: remember the hourly numbers even when nobody has the dashboard open."""
+        hist = {}
+        for n in self.nodes:
+            try:
+                hours: dict = {}
+                for r in n.history():
+                    h = int(r["timestamp"]) // 3600 * 3600
+                    b = hours.setdefault(h, {"hour": h, "total": 0, "blocked": 0})
+                    b["total"] += r.get("total", 0)
+                    b["blocked"] += r.get("blocked", 0)
+                hist[n.name] = list(hours.values())
+            except (PiholeError, urllib.error.URLError, OSError, ValueError, KeyError):
+                pass
+        self._remember(hist)
 
     def _feed_hits(self, domains: set[str]) -> dict:
         db = self.public_dir / "lookup.db"
@@ -563,6 +605,10 @@ class Monitor(threading.Thread):
             return []
         a = alerts.load(self.cfg)
         snap = cluster.snapshot(force=True)
+        try:
+            cluster.record_hourly()
+        except Exception:
+            pass
         items = problem_items(snap, a["security_hits"], a["drift_tolerance"])
         try:
             st = json.loads(self.marker.read_text())
@@ -595,10 +641,7 @@ class Monitor(threading.Thread):
                 send = ("wardwire: Pi-hole all clear", "All Pi-hole checks are healthy again.", [])
         if send:
             subject, body, probs = send
-            if a["webhook"]:
-                notify.send_webhook(subject, body, probs)
-            if a["mail"] and self.cfg.smtp_host and self.cfg.mail_from and self.cfg.mail_to:
-                notify.send_mail(self.cfg, subject, body)
+            notify.dispatch(self.cfg, a, subject, body, probs)
         st["keys"] = keys
         st["active"] = active
         self.marker.write_text(json.dumps(st))

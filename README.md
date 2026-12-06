@@ -291,3 +291,7 @@ Settings > Connections > Alerts controls what is mailed. A problem is reported o
 3. Set `Dry run` to `false`. The first sync creates the groups `wardwire`, `wardwire-2`, ... (5000 entries each, highest scores first).
 4. In UniFi create one firewall rule (or zone policy) per group, destination = that group, action Block/Drop, from LAN and IoT to WAN. wardwire never creates rules.
 5. Check the blocked counters of the rules after a day. Not tested against real UniFi hardware.
+
+## ntfy and Telegram
+
+Settings → Connections → Notifications: set `NTFY_URL` (full topic URL, optional `NTFY_TOKEN`) and/or `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`. Untick "Send e-mails" in Alerts to use only these. The container needs outbound access to the ntfy server / `api.telegram.org`. Telegram: create a bot with @BotFather, send it a message, then read your chat ID from `https://api.telegram.org/bot<token>/getUpdates`.

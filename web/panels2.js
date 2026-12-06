@@ -77,13 +77,16 @@
   function controls() {
     const el = $("ph-controls");
     if (!PH || !PH.enabled) { el.innerHTML = `<p class="muted small">Pi-hole connection is not configured.</p>`; return; }
+    const isOn = (n) => n.blocking === "enabled" || n.blocking == null;
     const row = (name, label, online) => {
       const g = GRAV[name] || {};
+      const sel = name === "all" ? PH.nodes.filter((n) => n.online) : PH.nodes.filter((n) => n.name === name);
+      const canPause = sel.some(isOn), canEnable = sel.some((n) => !isOn(n));
       return `<div class="ctlrow"><b>${esc(label)}</b>
-        <button class="btn ghost small" data-pause="${esc(name)}" data-min="5" ${online ? "" : "disabled"} type="button">Pause 5 min</button>
+        ${canPause ? `<button class="btn ghost small" data-pause="${esc(name)}" data-min="5" ${online ? "" : "disabled"} type="button">Pause 5 min</button>
         <button class="btn ghost small" data-pause="${esc(name)}" data-min="30" ${online ? "" : "disabled"} type="button">Pause 30 min</button>
-        <button class="btn ghost small danger" data-pause="${esc(name)}" data-min="0" ${online ? "" : "disabled"} type="button">Disable</button>
-        <button class="btn ghost small" data-resume="${esc(name)}" ${online ? "" : "disabled"} type="button">Enable</button>
+        <button class="btn ghost small danger" data-pause="${esc(name)}" data-min="0" ${online ? "" : "disabled"} type="button">Disable</button>` : ""}
+        ${canEnable ? `<button class="btn small" data-resume="${esc(name)}" ${online ? "" : "disabled"} type="button">Enable</button>` : ""}
         ${name === "all" ? "" : `<button class="btn ghost small" data-gravity="${esc(name)}" ${online && !g.running ? "" : "disabled"} type="button">${g.running ? "Updating gravity …" : "Update gravity"}</button>`}
         ${g.error ? `<span class="crit small">✕ ${esc(g.error)}</span>` : ""}
         ${g.output && !g.running ? `<details><summary class="small">Last gravity output</summary><pre class="gravout">${esc(g.output)}</pre></details>` : ""}</div>`;
@@ -125,20 +128,56 @@
   async function loadExtra() {
     let x;
     try { x = await api("/api/pihole/extra"); } catch { return; }
-    const names = Object.keys(x.history || {});
-    const all = names.flatMap((n) => x.history[n].map((h) => h.blocked));
-    const max = Math.max(1, ...all);
-    const now = Math.floor(Date.now() / 3600000) * 3600;
-    const hours = Array.from({ length: 24 }, (_, i) => now - (23 - i) * 3600);
-    $("ph-heat").innerHTML = names.length ? names.map((n) => {
-      const by = Object.fromEntries(x.history[n].map((h) => [h.hour, h]));
-      return `<div class="heatrow"><b>${esc(n)}</b><div class="heat" role="img" aria-label="Blocked queries per hour for ${esc(n)}">${hours.map((h) => {
-        const c = by[h]; const v = c ? c.blocked : 0;
-        const label = `${new Date(h * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}: ${fmt(v)} blocked of ${fmt(c ? c.total : 0)}`;
-        return `<i data-tip="${esc(label)}" style="${c ? `background:${window.WW.ramp(Math.sqrt(v / max))}` : ""}"></i>`;
-      }).join("")}</div></div>`;
-    }).join("") + `<div class="heatlabels"><span></span><div><span>24 h ago</span><span>now</span></div></div>` : `<p class="muted small">No data (Pi-hole not configured or not reachable).</p>`;
+    drawBlocked(x);
     hits(x);
+  }
+  // ------------------------------------------------------------------ blocked queries line chart
+  function drawBlocked(x) {
+    const el = $("ph-heat"), names = Object.keys(x.history || {});
+    if (!names.length) { el.innerHTML = `<p class="muted small">No data (Pi-hole not configured or not reachable).</p>`; return; }
+    const nowH = Math.floor(Date.now() / 3600000) * 3600;
+    const hours = Array.from({ length: 24 }, (_, i) => nowH - (23 - i) * 3600);
+    const cur = {}, prev = {};
+    let hasPrev = false;
+    for (const n of names) {
+      const a = Object.fromEntries((x.history[n] || []).map((h) => [h.hour, h.blocked]));
+      const b = Object.fromEntries(((x.previous || {})[n] || []).map((h) => [h.hour, h.blocked]));
+      cur[n] = hours.map((h) => (h in a ? a[h] : null));
+      prev[n] = hours.map((h) => (h - 86400 in b ? b[h - 86400] : null));
+      if (prev[n].some((v) => v != null)) hasPrev = true;
+    }
+    const all = [...names.flatMap((n) => cur[n]), ...names.flatMap((n) => prev[n])].filter((v) => v != null);
+    const top = Math.max(1, ...all);
+    const nice = (m) => { const p = Math.pow(10, Math.floor(Math.log10(m))); for (const s of [1, 2, 2.5, 5, 10]) if (s * p >= m) return s * p; return 10 * p; };
+    const ymax = nice(top);
+    const W = 760, H = 250, L = 50, R = 12, T = 12, B = 30;
+    const X = (i) => L + (i * (W - L - R)) / 23, Y = (v) => T + (1 - v / ymax) * (H - T - B);
+    const path = (vals) => { let d = "", pen = false; vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; }); return d; };
+    const hh = (h) => new Date(h * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    const grid = [0, 0.5, 1].map((f) => `<line x1="${L}" x2="${W - R}" y1="${Y(f * ymax)}" y2="${Y(f * ymax)}" class="cgrid"/><text x="${L - 6}" y="${Y(f * ymax) + 4}" text-anchor="end" class="cax">${fmt(f * ymax)}</text>`).join("");
+    const xl = hours.map((h, i) => (i % 4 === 3 || i === 0 ? `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" class="cax">${hh(h)}</text>` : "")).join("");
+    const lines = names.map((n, k) => `<path d="${path(prev[n])}" class="cl cprev c${k % 2 + 1}"/><path d="${path(cur[n])}" class="cl c${k % 2 + 1}"/>`
+      + cur[n].map((v, i) => (v == null ? "" : `<circle cx="${X(i)}" cy="${Y(v)}" r="2.5" class="cdot c${k % 2 + 1}"/>`)).join("")).join("");
+    const legend = names.map((n, k) => `<span class="lgi"><i class="sw c${k % 2 + 1}"></i>${esc(n)}</span>`).join("") +
+      (hasPrev ? `<span class="lgi"><i class="sw dash"></i>same hours, day before</span>` : `<span class="muted small">Dashed line (day before) appears once wardwire has recorded 24 h.</span>`);
+    const totals = names.map((n) => `${esc(n)}: ${fmt(cur[n].reduce((s, v) => s + (v || 0), 0))}`).join(" · ");
+    const rows = hours.map((h, i) => `<tr><td>${hh(h)}</td>${names.map((n) => `<td class="num">${cur[n][i] == null ? "–" : fmt(cur[n][i])}</td><td class="num muted">${prev[n][i] == null ? "–" : fmt(prev[n][i])}</td>`).join("")}</tr>`).join("");
+    el.innerHTML = `<div class="lgrow">${legend}</div>
+      <div class="chartwrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Blocked queries per hour, last 24 hours. ${esc(totals)}">${grid}${xl}${lines}<line id="ph-cross" y1="${T}" y2="${H - B}" class="ccross" hidden/><rect id="ph-hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg><div id="ph-ctip" class="ctip" hidden></div></div>
+      <p class="small muted">Last 24 h blocked, ${totals}</p>
+      <details><summary class="small">Show numbers</summary><div class="scroll"><table><thead><tr><th>Hour</th>${names.map((n) => `<th class="num">${esc(n)}</th><th class="num muted">day before</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div></details>`;
+    const svg = el.querySelector("svg"), hit = $("ph-hit"), cross = $("ph-cross"), ctip = $("ph-ctip");
+    const move = (ev) => {
+      const r = svg.getBoundingClientRect(), px = ((ev.clientX - r.left) / r.width) * W;
+      const i = Math.max(0, Math.min(23, Math.round(((px - L) / (W - L - R)) * 23)));
+      cross.setAttribute("x1", X(i)); cross.setAttribute("x2", X(i)); cross.removeAttribute("hidden");
+      ctip.innerHTML = `<b>${hh(hours[i])}</b>` + names.map((n, k) => `<div><i class="sw c${k % 2 + 1}"></i>${esc(n)}: <b>${cur[n][i] == null ? "–" : fmt(cur[n][i])}</b>${prev[n][i] != null ? ` <span class="muted">(day before ${fmt(prev[n][i])})</span>` : ""}</div>`).join("");
+      ctip.hidden = false;
+      const left = (X(i) / W) * r.width;
+      ctip.style.left = (left > r.width * 0.6 ? left - ctip.offsetWidth - 10 : left + 10) + "px";
+    };
+    hit.addEventListener("mousemove", move); hit.addEventListener("touchmove", (e) => move(e.touches[0]), { passive: true });
+    hit.addEventListener("mouseleave", () => { cross.setAttribute("hidden", ""); ctip.hidden = true; });
   }
   let LASTX = null;
   function hits(x) {
@@ -157,17 +196,20 @@
   document.addEventListener("ww:data", () => hits());
 
   // ------------------------------------------------------------------ DNS test
-  $("dnstest-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const out = $("dnstest-out"), q = $("dnstest-q").value.trim();
-    if (!q) return;
-    out.innerHTML = `<span class="muted">Asking …</span>`;
+  document.addEventListener("ww:lookup", async (ev) => {
+    const r = ev.detail;
+    if (!r || r.type !== "domain") return;
+    const host = $("lookupresult");
+    let box = document.getElementById("dnstest-out");
+    if (!box) { box = document.createElement("div"); box.id = "dnstest-out"; box.setAttribute("aria-live", "polite"); host.appendChild(box); }
+    box.innerHTML = `<h3 class="small">Live DNS answer</h3><span class="muted small">Asking the Pi-holes …</span>`;
     try {
-      const r = await api("/api/dnstest", { name: q });
+      const d = await api("/api/dnstest", { name: r.query });
+      if (window.__lk !== r) return;                      // a newer lookup replaced this one
       const label = { blocked: ["✕", "blocked (0.0.0.0)", "crit"], answer: ["✓", "resolves", "ok"], nxdomain: ["!", "NXDOMAIN (blocked or does not exist)", "warn"], empty: ["–", "empty answer", "muted"], error: ["!", "no answer", "warn"] };
-      out.innerHTML = `<div class="dnsres">${r.results.map((x) => { const [i, t, c] = label[x.status] || ["?", x.status, "muted"];
+      box.innerHTML = `<h3 class="small">Live DNS answer</h3><div class="dnsres">${d.results.map((x) => { const [i, t, c] = label[x.status] || ["?", x.status, "muted"];
         return `<div><b>${esc(x.name)}</b> <span class="muted small">${esc(x.server)}</span><div class="${c}"><b aria-hidden="true">${i}</b> ${esc(t)}</div>${x.answers && x.answers.length ? `<div class="small mono">${x.answers.map(esc).join(", ")}</div>` : ""}${x.error ? `<div class="small muted">${esc(x.error)}</div>` : ""}</div>`; }).join("") || "<p class=\"muted small\">Pi-hole connection is not configured.</p>"}</div>`;
-    } catch (er) { out.innerHTML = `<span class="crit">✕ ${esc(er.message)}</span>`; }
+    } catch (er) { box.innerHTML = `<span class="muted small">Live DNS check unavailable: ${esc(er.message)}</span>`; }
   });
 
   // ------------------------------------------------------------------ Connections
@@ -179,7 +221,7 @@
     ["UniFi", "unifi", [["UNIFI_URL", "URL"], ["UNIFI_USER", "User"], ["UNIFI_PASS", "Password", true], ["UNIFI_API_KEY", "API key (instead of user and password)", true], ["UNIFI_SITE", "Site"], ["UNIFI_GROUP", "IPv4 group"], ["UNIFI_GROUP6", "IPv6 group (optional)"], ["UNIFI_DRY_RUN", "Dry run (true/false)"]]],
     ["Tokens", null, [["LIST_TOKEN", "List token (lists need ?token=...)", true], ["METRICS_TOKEN", "Metrics token (enables /metrics)", true]]],
     ["Replica sync", null, [["SYNC_TOKEN", "Token others need to copy my settings (primary)", true], ["SYNC_FROM", "Primary URL (set this on the replica)"], ["SYNC_FROM_TOKEN", "Primary's token (replica)", true]]],
-    ["Notifications", "webhook", [["WEBHOOK_URL", "Webhook URL (JSON POST)", true], ["UPTIME_KUMA_URL", "Uptime Kuma push URL", true]]],
+    ["Notifications", "webhook", [["NTFY_URL", "ntfy topic URL (e.g. https://ntfy.sh/my-topic)", true], ["NTFY_TOKEN", "ntfy access token (optional)", true], ["TELEGRAM_BOT_TOKEN", "Telegram bot token (from @BotFather)", true], ["TELEGRAM_CHAT_ID", "Telegram chat ID"], ["WEBHOOK_URL", "Webhook URL (JSON POST)", true], ["UPTIME_KUMA_URL", "Uptime Kuma push URL", true]]],
   ];
   const ph = (k, secret, c) => secret ? (c[k].set ? "set (leave empty to keep)" : "not set") : "";
   async function loadConnections() {

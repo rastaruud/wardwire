@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+- Pi-hole: "Enable" only appears when blocking is off; Pause/Disable only when it is on.
+- Pi-hole: blocked queries are now a line chart (last 24 h) with a dashed line for the 24 h before, hover numbers and a numbers table. Hourly values are kept for 9 days.
+- Lookup: the "Is it blocked?" box is merged into the lookup; every domain lookup also shows the live DNS answer of both Pi-holes and the VIP.
+- Feed overlap: lists feeds that are 90 % or more covered by another feed.
+- Notifications: ntfy (NTFY_URL, NTFY_TOKEN) and Telegram (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID) as channels, switchable per channel in Alerts (untick "Send e-mails" to use only these).
+
 ## 0.9.0
 - **Fix:** the build loop crashed at start (`sync` was not imported), so no scheduled build ran since 0.6.0. A regression test now covers it.
 - New **Logs** tab (admins only): last 2000 lines, filter by level, area and search, live updates, download. Passwords and tokens are hidden. Kept in `state/wardwire-log.jsonl`.

@@ -202,7 +202,12 @@
       const txt = v >= 1 ? Math.round(v) : v >= 0.05 ? "<1" : "";
       return `<td class="cell" style="background:${ramp(t)};color:${textOn(t)}" data-tip="${esc(`${v} % of the entries of ${a} are also in ${o.feeds[j]}`)}">${txt}</td>`;
     }).join("")}</tr>`).join("");
-    $("overlap").innerHTML = `<table class="ov"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+    const red = o.feeds.map((a, i) => {
+      const best = o.feeds.map((b, j) => [b, o.matrix[i][j]]).filter(([b, v], j) => j !== i && v != null && v >= 90).map(([b, v]) => `${esc(b)} (${Math.round(v)} %)`);
+      return best.length ? `<li><b>${esc(a)}</b> is almost entirely inside ${best.join(", ")}</li>` : "";
+    }).join("");
+    $("overlap").innerHTML = `<table class="ov"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>` +
+      (red ? `<p class="small muted" style="margin-top:.8rem">Redundant feeds (90 % or more covered by another feed). Removing one barely changes what is blocked, but lowers scores that come from confirmation:</p><ul class="small">${red}</ul>` : "");
   }
 
   function renderAsnTld() {

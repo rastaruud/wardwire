@@ -1,10 +1,14 @@
 # Changelog
 
-## 0.6.0
+## 0.7.0
+- UniFi: lists are split into groups of at most 5000 entries (`wardwire`, `wardwire-2`, ...); missing groups are created on the first real sync; optional API key (`UNIFI_API_KEY`) instead of user and password.
+- Phone: compact key figures in one row. The header now says "building now" or "next build is overdue" instead of a stuck 00:00:00.
 - Phone layout like an app: bottom bar with icons (Overview, Pi-hole, Feeds, Menu), menu sheet (Lists, Settings, Customize, Account, theme, sign out), bell for alert settings, and a status banner ("All good" or what needs you).
 - Alerts (Settings > Connections): choose which problem types are reported, mail and/or webhook, checks in a row, minutes between mails, drift/security thresholds, mute for 1/24 h. Far fewer mails: numbers changing in a message no longer count as a new problem, drift and security alerts are off by default, all-clear mails are opt-in.
 - Settings reorganised: sub-tabs (General, Connections, Users and security, Info and backup), collapsible cards, and connection tiles that open a form overlay.
 - Pi-hole description (e.g. "Pi-hole 1 (RaspberryPI)"), set in Connections or via PIHOLE_1_DESC / PIHOLE_2_DESC.
+
+## 0.6.0
 - Several users with roles: admin or read-only viewer (Settings > Users).
 - Pi-hole groups and clients: assign devices and adlists to groups from the dashboard.
 - "Preview build": shows what would change before anything is published.

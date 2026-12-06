@@ -284,3 +284,10 @@ PYTHONPATH=src pytest -q
 
 ## Alerts
 Settings > Connections > Alerts controls what is mailed. A problem is reported once when it has lasted `checks in a row` checks (5 min apart); mails are limited by `minutes between mails`. Defaults: drift and security alerts off, all-clear off. Stored in `state/alerts.json`.
+
+## UniFi dynamic blocking: setup
+1. In UniFi create a local API key (Network > Integrations) or a local user with minimal rights. Enter it in Settings > Connections > UniFi.
+2. Leave `Dry run` on `true`, press Test, then run `docker exec wardwire python -m wardwire unifi` and read the plan.
+3. Set `Dry run` to `false`. The first sync creates the groups `wardwire`, `wardwire-2`, ... (5000 entries each, highest scores first).
+4. In UniFi create one firewall rule (or zone policy) per group, destination = that group, action Block/Drop, from LAN and IoT to WAN. wardwire never creates rules.
+5. Check the blocked counters of the rules after a day. Not tested against real UniFi hardware.

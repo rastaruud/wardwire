@@ -230,3 +230,27 @@ def test_monitor_debounce_cooldown_and_categories(cluster, env, monkeypatch):
     import pytest
     with pytest.raises(Exception):
         alerts.update(cfg, {"checks_needed": 0})
+
+
+def test_unifi_split_and_create(env):
+    from wardwire import build, unifi
+    build.run_build(env.cfg, refresh_geo=False)
+    env.cfg.unifi_max_entries = 100000
+    lines = [f"10.{i // 250}.{i % 250}.0/24" for i in range(450)]
+    (env.cfg.public_dir / "ips-unifi.txt").write_text("\n".join(lines) + "\n")
+    env.cfg.unifi_group_size = 200
+
+    class C:
+        def __init__(self):
+            self.g = [{"_id": "x", "name": "wardwire", "group_type": "address-group", "group_members": []},
+                      {"_id": "y", "name": "wardwire-5", "group_type": "address-group", "group_members": ["1.1.1.1/32"]}]
+            self.created = []
+        def groups(self): return self.g
+        def update_group(self, g): self.updated = g
+        def create_group(self, n, t, m): self.created.append((n, len(m)))
+    c = C()
+    r = unifi.sync(env.cfg, dry_run=True, client=c)
+    assert [x["group"] for x in r["groups"]][:3] == ["wardwire", "wardwire-2", "wardwire-3"] and r["entries"] == 450 and not c.created
+    r = unifi.sync(env.cfg, dry_run=False, client=c)
+    assert c.created == [("wardwire-2", 200), ("wardwire-3", 50)] and r["applied"]
+    assert unifi.group_names("w", 3) == ["w", "w-2", "w-3"]

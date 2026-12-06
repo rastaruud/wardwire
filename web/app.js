@@ -99,16 +99,28 @@
   }
   function tickBuildInfo() {
     if (!D || !D.generated) return;
-    $("buildinfo").textContent = `Last build ${zone(D.generated)} · next in ${countdown(D.next_build)}`;
+    const left = new Date(D.next_build).getTime() - Date.now();
+    let next = `next in ${countdown(D.next_build)}`;
+    if (left <= 0) {
+      next = ctl && ctl.running ? "building now …" : "next build is overdue (builds may be failing, see the server log)";
+      if (Date.now() - ctlAt > 20000) {
+        ctlAt = Date.now();
+        fetch("/api/control", { credentials: "same-origin" }).then((r) => r.json()).then((c) => { ctl = c; }).catch(() => {});
+      }
+    }
+    $("buildinfo").textContent = `Last build ${zone(D.generated)} · ${next}`;
   }
+  let ctl = null, ctlAt = 0;
 
   function renderKpis() {
     const g = D.geo.available, t = D.totals;
+    const small = matchMedia("(max-width: 700px)").matches;
+    const num = small ? (n) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n) : fmt;
     const k = [
-      ["red", fmt(t.ip_indicators), "IP entries blocked"],
-      ["amber", fmt(t.domains), "Domains blocked"],
-      ["teal", g ? fmt(t.countries) : "–", g ? "Countries" : "Countries (no geo database)"],
-      ["green", g ? fmt(t.networks) : "–", g ? "Hosting networks" : "Hosting networks (no geo database)"],
+      ["red", num(t.ip_indicators), small ? "IPs" : "IP entries blocked"],
+      ["amber", num(t.domains), small ? "Domains" : "Domains blocked"],
+      ["teal", g ? num(t.countries) : "–", g ? "Countries" : "Countries (no geo)"],
+      ["green", g ? num(t.networks) : "–", g ? (small ? "Networks" : "Hosting networks") : "Networks (no geo)"],
     ];
     $("kpis").innerHTML = k.map(([c, v, l]) => `<div class="kpi tile ${c}"><div class="v">${v}</div><div class="l">${esc(l)}</div></div>`).join("");
   }

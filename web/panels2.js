@@ -162,7 +162,7 @@
     ["Pi-hole 2", "pihole2", [["PIHOLE_2_NAME", "Name"], ["PIHOLE_2_DESC", "Description (e.g. Portainer)"], ["PIHOLE_2_URL", "URL (http://10.0.0.29)"], ["PIHOLE_2_PASSWORD", "App password", true]]],
     ["Virtual IP", "vip", [["PIHOLE_VIP_URL", "URL (http://10.0.0.8)"]]],
     ["Mail alerts", "mail", [["SMTP_HOST", "SMTP host"], ["SMTP_PORT", "Port"], ["MAIL_FROM", "Sender"], ["MAIL_TO", "Recipient(s)"]]],
-    ["UniFi", "unifi", [["UNIFI_URL", "URL"], ["UNIFI_USER", "User"], ["UNIFI_PASS", "Password", true], ["UNIFI_SITE", "Site"], ["UNIFI_GROUP", "IPv4 group"], ["UNIFI_GROUP6", "IPv6 group (optional)"], ["UNIFI_DRY_RUN", "Dry run (true/false)"]]],
+    ["UniFi", "unifi", [["UNIFI_URL", "URL"], ["UNIFI_USER", "User"], ["UNIFI_PASS", "Password", true], ["UNIFI_API_KEY", "API key (instead of user and password)", true], ["UNIFI_SITE", "Site"], ["UNIFI_GROUP", "IPv4 group"], ["UNIFI_GROUP6", "IPv6 group (optional)"], ["UNIFI_DRY_RUN", "Dry run (true/false)"]]],
     ["Tokens", null, [["LIST_TOKEN", "List token (lists need ?token=...)", true], ["METRICS_TOKEN", "Metrics token (enables /metrics)", true]]],
     ["Replica sync", null, [["SYNC_TOKEN", "Token others need to copy my settings (primary)", true], ["SYNC_FROM", "Primary URL (set this on the replica)"], ["SYNC_FROM_TOKEN", "Primary's token (replica)", true]]],
     ["Notifications", "webhook", [["WEBHOOK_URL", "Webhook URL (JSON POST)", true], ["UPTIME_KUMA_URL", "Uptime Kuma push URL", true]]],

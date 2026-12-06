@@ -682,13 +682,12 @@ def make_handler(app: App):
                     if not env.get("UNIFI_URL"):
                         return {"ok": False, "error": "not configured"}
                     c = unifimod.Client(env["UNIFI_URL"], env.get("UNIFI_USER", ""), env.get("UNIFI_PASS", ""),
-                                        env.get("UNIFI_SITE", "default"), env.get("UNIFI_VERIFY_TLS", "true"))
+                                        env.get("UNIFI_SITE", "default"), env.get("UNIFI_VERIFY_TLS", "true"), env.get("UNIFI_API_KEY", ""))
                     names = {g.get("name"): g.get("group_type") for g in c.groups()}
                     want = [env.get("UNIFI_GROUP", "wardwire")] + ([env["UNIFI_GROUP6"]] if env.get("UNIFI_GROUP6") else [])
                     missing = [g for g in want if g not in names]
-                    if missing:
-                        return {"ok": False, "error": "logged in, but group not found: " + ", ".join(missing)}
-                    return {"ok": True, "message": "logged in, group(s) found: " + ", ".join(want)}
+                    note = f" Missing groups are created on the first real sync: {', '.join(missing)}." if missing else ""
+                    return {"ok": True, "message": f"connected, {len(names)} firewall groups found." + note}
                 if what == "webhook":
                     ok = notifymod.send_webhook("wardwire: test", "Test message from the dashboard")
                     k = notifymod.kuma_heartbeat(True, "test") if os.environ.get("UPTIME_KUMA_URL") else None

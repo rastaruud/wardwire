@@ -22,7 +22,8 @@ settings:
     10.0.0.8: Pi-hole VIP
 
 unifi:
-  max_entries: 10000         # cap for ips-unifi.txt (please test your device's limit yourself)
+  max_entries: 10000         # cap for ips-unifi.txt (highest scores first)
+  group_size: 5000           # entries per UniFi group; larger lists use wardwire-2, wardwire-3 ... (big groups slow gateways down)
 
 feeds:
   # ---- Domains: security ------------------------------------------------------------------

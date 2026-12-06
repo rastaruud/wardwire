@@ -54,6 +54,7 @@ class Config:
     mail_from: str | None = None
     mail_to: list[str] = field(default_factory=list)
     unifi_max_entries: int = 10000
+    unifi_group_size: int = 5000
     public_url: str | None = None      # e.g. https://wardwire.example.lan (needed for passkeys behind a proxy)
     require_mfa: bool = True
     rdap_url: str | None = "https://rdap.org"
@@ -134,6 +135,7 @@ def load_config(config_dir: str | os.PathLike | None = None) -> Config:
     cfg.min_score = {str(k): int(v) for k, v in (s.get("min_score") or {}).items()}
     cfg.clients = {str(k): str(v) for k, v in (s.get("clients") or {}).items()}
     cfg.unifi_max_entries = int((raw.get("unifi") or {}).get("max_entries", cfg.unifi_max_entries))
+    cfg.unifi_group_size = int((raw.get("unifi") or {}).get("group_size", cfg.unifi_group_size))
     cfg.download_timeout = int(s.get("download_timeout", cfg.download_timeout))
     cfg.max_download_mb = int(s.get("max_download_mb", cfg.max_download_mb))
     nt = raw.get("notify") or {}

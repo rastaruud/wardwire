@@ -348,3 +348,19 @@ select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
   .ic { display: block; } #bell { display: inline-flex; } .tabs .menubtn { display: flex; }
   #menusheet:not([hidden]) { display: flex; } #menubackdrop:not([hidden]) { display: block; }
 }
+
+/* ---- equal sizes, calmer settings ---- */
+.subpanel { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+.subpanel .grid.two.even { align-items: stretch; }
+.subpanel .grid.two.even > .card { height: 100%; }
+.tiles { grid-auto-rows: 1fr; }
+.ctile { min-height: 92px; justify-content: flex-start; }
+.custgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 28px; }
+.custgrid h3 { margin: 6px 0 4px; font-size: 13px; }
+@media (min-width: 701px) { #kpis .kpi, #ph-strip .kpi { min-height: 108px; } }
+#minscores .inline { margin: 6px 0; align-items: center; }
+#minscores input { width: 80px; height: 40px; }
+#al-form .connrow { align-items: start; }
+#al-form .field { display: flex; flex-direction: column; gap: 4px; }
+#al-form .field input { height: 40px; margin: 0; }
+#al-form .alcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); column-gap: 24px; }

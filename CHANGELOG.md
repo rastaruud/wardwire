@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.0
+- Settings tidy-up: only secondary cards (Sessions, Audit log, Backup, Changelog, Replica) fold; equal-size tiles and cards; new "Dashboard layout" card in Settings (same as the Customize button); aligned form fields.
+
 ## 0.7.0
 - UniFi: lists are split into groups of at most 5000 entries (`wardwire`, `wardwire-2`, ...); missing groups are created on the first real sync; optional API key (`UNIFI_API_KEY`) instead of user and password.
 - Phone: compact key figures in one row. The header now says "building now" or "next build is overdue" instead of a stuck 00:00:00.

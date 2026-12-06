@@ -32,6 +32,20 @@
         ws.map(([id, label]) => `<label><input type="checkbox" data-cw="${esc(id)}" ${h.has(id) ? "" : "checked"}> ${esc(label)}</label>`).join("")).join("") +
       `<p class="muted small" style="margin-top:10px">Saved in this browser only.</p>`;
   }
+  function buildInline() {
+    const h = hiddenSet(), groups = {};
+    for (const el of document.querySelectorAll("[data-widget]")) {
+      const tab = el.closest(".panel").dataset.panel;
+      (groups[tab] = groups[tab] || []).push([el.dataset.widget, el.dataset.label]);
+    }
+    const titles = { overview: "Overview", pihole: "Pi-hole" };
+    $("cust-inline").innerHTML = Object.entries(groups).map(([tab, ws]) => `<div><h3>${esc(titles[tab] || tab)}</h3>` +
+      ws.map(([id, label]) => `<label class="alrow"><input type="checkbox" data-cw="${esc(id)}" ${h.has(id) ? "" : "checked"}> ${esc(label)}</label>`).join("") + `</div>`).join("") +
+      ``;
+  }
+  document.addEventListener("click", (e) => { if (e.target.id === "cust-all2") { try { localStorage.removeItem(KEY); } catch {} applyWidgets(); buildInline(); } });
+  document.addEventListener("ww:tab", (e) => { if (e.detail === "settings") buildInline(); });
+  setTimeout(buildInline, 0);
   $("customize").addEventListener("click", () => {
     const p = $("custpanel");
     const open = p.hidden;

@@ -242,8 +242,8 @@
     $("al-unmute").hidden = !AL.muted;
     $("al-sub").textContent = AL.muted ? `Muted until ${new Date(s.mute_until * 1000).toLocaleString()} (local time). Nothing is sent meanwhile.` : "Choose which problems are reported and how often. Pi-hole checks run every 5 minutes.";
     const cb = (k, label) => `<label class="alrow"><input type="checkbox" data-al="${k}" ${s[k] ? "checked" : ""}> ${esc(label)}</label>`;
-    $("al-form").innerHTML = `<h3>Report these problems</h3>${Object.entries(AL.categories).map(([k, l]) => cb(k, l)).join("")}
-      <h3>How</h3>${Object.entries(AL.channels).map(([k, l]) => cb(k, l)).join("")}
+    $("al-form").innerHTML = `<h3>Report these problems</h3><div class="alcols">${Object.entries(AL.categories).map(([k, l]) => cb(k, l)).join("")}</div>
+      <h3>How</h3><div class="alcols">${Object.entries(AL.channels).map(([k, l]) => cb(k, l)).join("")}</div>
       ${AL.mail_configured ? "" : `<p class="warn small"><b aria-hidden="true">!</b> No mail server set up (Connections, Mail alerts), so no mails are sent.</p>`}
       <h3>Limits</h3><div class="connrow">${NUMS.map(([k, l, h]) => `<label class="field">${esc(l)}<input type="number" min="0" data-al="${k}" value="${s[k]}"><span class="src">${esc(h)}</span></label>`).join("")}</div>
       <p class="small muted">${AL.active.length ? `Open problems being reported: ${AL.active.map(esc).join("; ")}` : "No open Pi-hole problems."}${AL.last_mail ? ` Last problem mail: ${esc(ago(new Date(AL.last_mail * 1000).toISOString()))}.` : ""}</p>
@@ -274,12 +274,13 @@
   let sub = "general"; try { sub = localStorage.getItem(subKey) || "general"; } catch {}
   showSub(sub);
 
+  const ACC = new Set(["Sessions", "Audit log", "Changelog", "Backup", "Second instance (replica)"]);   // only secondary cards fold
   const accKey = "ww-acc";
-  const openSet = () => { try { return new Set(JSON.parse(localStorage.getItem(accKey) || "null") || ["Build", "Preview changes", "Alerts"]); } catch { return new Set(["Build", "Preview changes", "Alerts"]); } };
+  const openSet = () => { try { return new Set(JSON.parse(localStorage.getItem(accKey) || "null") || []); } catch { return new Set([]); } };
   function setupAccordions() {
     const open = openSet();
     for (const card of document.querySelectorAll('[data-panel="settings"] .subpanel .card')) {
-      if (card.id === "conn-card" || card.dataset.acc) continue;
+      if (card.dataset.acc || !ACC.has((card.querySelector("h2") || {}).textContent && card.querySelector("h2").textContent.trim())) continue;
       const head = card.firstElementChild, h = card.querySelector("h2");
       if (!head || !h) continue;
       const title = h.textContent.trim();

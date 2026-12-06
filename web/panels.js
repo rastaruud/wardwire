@@ -120,7 +120,7 @@
     $("set-block").value = SET.block.join("\n");
     $("ff-cats").innerHTML = SET.categories.map((c) => `<option value="${esc(c)}">`).join("");
     $("minscores").innerHTML = SET.categories.concat(["ips"]).map((c) =>
-      `<div class="inline"><label for="ms-${esc(c)}" style="min-width:110px">${esc(window.WW.catLabel(c))}</label>
+      `<div class="inline"><label for="ms-${esc(c)}" style="width:130px;flex:none">${esc(window.WW.catLabel(c))}</label>
         <input type="number" id="ms-${esc(c)}" data-ms="${esc(c)}" min="1" max="50" value="${SET.min_score[c] ?? 1}" style="width:80px">
         <button class="btn ghost small" data-save-ms="${esc(c)}" type="button">Save</button></div>`).join("");
     fillFeedActions();

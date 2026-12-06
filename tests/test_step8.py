@@ -254,3 +254,33 @@ def test_unifi_split_and_create(env):
     r = unifi.sync(env.cfg, dry_run=False, client=c)
     assert c.created == [("wardwire-2", 200), ("wardwire-3", 50)] and r["applied"]
     assert unifi.group_names("w", 3) == ["w", "w-2", "w-3"]
+
+
+def test_cmd_run_does_not_crash_before_the_build(env, monkeypatch, caplog):
+    """Regression: cmd_run used `sync` without importing it, so every build failed after step 8."""
+    import logging
+    from wardwire import __main__ as m, build as buildmod, control
+    calls = []
+    monkeypatch.setattr(buildmod, "run_build", lambda cfg, **k: calls.append(1))
+    monkeypatch.setattr(control, "wait", lambda stop, s: (_ for _ in ()).throw(KeyboardInterrupt()))
+    with caplog.at_level(logging.ERROR):
+        with pytest.raises(KeyboardInterrupt):
+            m.cmd_run(env.cfg)
+    assert calls == [1] and "Build failed" not in caplog.text
+
+
+def test_log_buffer_filters_and_redacts(tmp_path, monkeypatch):
+    import logging
+    from wardwire import logbuf
+    monkeypatch.setenv("UNIFI_PASS", "supersecret99")
+    b = logbuf.Buffer(tmp_path / "l.jsonl")
+    lg = logging.getLogger("wardwire.t"); lg.propagate = False; lg.addHandler(b); lg.setLevel(logging.INFO)
+    lg.info("login with supersecret99 and token=abc123 ok")
+    lg.error("boom")
+    r = b.query(level="ERROR")
+    assert [e["m"] for e in r["entries"]] == ["boom"]
+    first = b.query()["entries"][0]["m"]
+    assert "supersecret99" not in first and "abc123" not in first
+    b2 = logbuf.Buffer(tmp_path / "l.jsonl")                              # survives a restart
+    assert len(b2.query()["entries"]) == 2
+    assert b.query(since=r["last_id"])["entries"] == []

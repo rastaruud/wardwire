@@ -25,6 +25,7 @@
   <a href="#pihole" data-tab="pihole"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Pi-hole</span></a>
   <a href="#feeds" data-tab="feeds"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".6"/><circle cx="3" cy="12" r=".6"/><circle cx="3" cy="19" r=".6"/></svg><span>Feeds</span></a>
   <a href="#lists" data-tab="lists">Lists</a>
+  <a href="#logs" data-tab="logs" data-admin>Logs</a>
   <a href="#settings" data-tab="settings">Settings</a>
   <span class="spacer"></span>
   <button id="menubtn" class="menubtn" type="button" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
@@ -33,6 +34,7 @@
 <div id="menubackdrop" hidden></div>
 <div id="menusheet" role="dialog" aria-label="Menu" hidden>
   <a href="#lists" data-menu="lists">Lists</a>
+  <a href="#logs" data-menu="logs" data-admin>Logs</a>
   <a href="#settings" data-menu="settings">Settings</a>
   <button type="button" id="m-customize">Customize</button>
   <a href="/account">Account</a>
@@ -209,6 +211,22 @@
   </div>
 
   <!-- ============================== Lists -->
+  <div class="panel" data-panel="logs" hidden>
+    <section class="card">
+      <div class="row between wrap">
+        <div><h2>Logs</h2><p class="muted small">What wardwire reports while it works (times in UTC). Passwords and tokens are hidden. Only admins see this.</p></div>
+        <div class="inline wrap">
+          <label class="field">Level<select id="lg-level"><option value="">All</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option></select></label>
+          <label class="field">Area<select id="lg-area"><option value="">All</option></select></label>
+          <label class="field">Search<input id="lg-q" type="search" placeholder="e.g. feed, UniFi" autocomplete="off"></label>
+          <label class="alrow"><input type="checkbox" id="lg-live" checked> Live</label>
+          <a class="btn ghost small" id="lg-dl" href="#" download="wardwire-log.txt">Download</a>
+        </div>
+      </div>
+      <div id="lg-out" class="logbox" role="log" aria-live="off" tabindex="0"></div>
+      <p class="small muted" id="lg-info"></p>
+    </section>
+  </div>
   <div class="panel" data-panel="lists" hidden>
     <div class="grid two even">
       <section class="card">

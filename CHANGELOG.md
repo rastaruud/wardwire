@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+- **Fix:** the build loop crashed at start (`sync` was not imported), so no scheduled build ran since 0.6.0. A regression test now covers it.
+- New **Logs** tab (admins only): last 2000 lines, filter by level, area and search, live updates, download. Passwords and tokens are hidden. Kept in `state/wardwire-log.jsonl`.
+- The "next build is overdue" notice links to the Logs.
+
 ## 0.8.0
 - Settings tidy-up: only secondary cards (Sessions, Audit log, Backup, Changelog, Replica) fold; equal-size tiles and cards; new "Dashboard layout" card in Settings (same as the Customize button); aligned form fields.
 

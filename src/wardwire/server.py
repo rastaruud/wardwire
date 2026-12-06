@@ -334,7 +334,7 @@ def make_handler(app: App):
         def _api_get(self, path: str, url) -> bool:
             s = self._session()
             q = parse_qs(url.query)
-            admin_only = ("/api/audit", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export")
+            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export")
             if path in admin_only and s.get("role") != "admin":
                 self._json(403, {"error": "Admin role required"})
                 return True
@@ -368,6 +368,17 @@ def make_handler(app: App):
                 self._json(200, dict(app.pihole.gravity_state))
             elif path == "/api/connections":
                 self._json(200, connections.describe(cfg))
+            elif path == "/api/logs":
+                from . import logbuf
+                b = logbuf.get()
+                if b is None:
+                    self._json(200, {"entries": [], "last_id": 0, "areas": []})
+                else:
+                    try:
+                        since, limit = int(q.get("since", ["0"])[0]), min(2000, int(q.get("limit", ["500"])[0]))
+                    except ValueError:
+                        since, limit = 0, 500
+                    self._json(200, b.query(q.get("level", [""])[0], q.get("q", [""])[0], q.get("area", [""])[0], since, limit))
             elif path == "/api/alerts":
                 self._json(200, self._alerts_view())
             elif path == "/api/settings":

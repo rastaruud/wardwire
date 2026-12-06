@@ -102,13 +102,13 @@
     const left = new Date(D.next_build).getTime() - Date.now();
     let next = `next in ${countdown(D.next_build)}`;
     if (left <= 0) {
-      next = ctl && ctl.running ? "building now …" : "next build is overdue (builds may be failing, see the server log)";
+      next = ctl && ctl.running ? "building now …" : "next build is overdue (builds may be failing, see <a href=\"#logs\">Logs</a>)";
       if (Date.now() - ctlAt > 20000) {
         ctlAt = Date.now();
         fetch("/api/control", { credentials: "same-origin" }).then((r) => r.json()).then((c) => { ctl = c; }).catch(() => {});
       }
     }
-    $("buildinfo").textContent = `Last build ${zone(D.generated)} · ${next}`;
+    $("buildinfo").innerHTML = `Last build ${esc(zone(D.generated))} · ${next}`;
   }
   let ctl = null, ctlAt = 0;
 
@@ -428,7 +428,7 @@
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => D && renderAll());
 
   // ---------- Tabs (hash routing)
-  const TABS = ["overview", "pihole", "feeds", "lists", "settings"];
+  const TABS = ["overview", "pihole", "feeds", "lists", "logs", "settings"];
   function showTab() {
     let name = (location.hash || "#overview").slice(1);
     const wantLookup = name === "lookup" || name === "lookupcard";       // old links: the lookup lives on the overview now

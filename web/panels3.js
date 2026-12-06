@@ -262,6 +262,36 @@
     catch (er) { const msg = $("al-msg"); if (msg) msg.textContent = er.message; else alert(er.message); }
   });
 
+  // ------------------------------------------------------------ logs
+  let lgLast = 0, lgTimer = null, lgItems = [];
+  const lgText = (e) => `${e.t} ${e.l.padEnd(7)} ${e.n}: ${e.m}`;
+  function lgRender() {
+    const box = $("lg-out"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.innerHTML = lgItems.map((e) => `<div class="lg lg-${esc(e.l)}"><span class="lt">${esc(e.t.slice(5, 19).replace("T", " "))}</span> <b>${esc(e.l.slice(0, 4))}</b> <span class="ln">${esc(e.n.replace("wardwire.", ""))}</span> ${esc(e.m)}</div>`).join("") || `<span class="muted small">No lines match.</span>`;
+    if (atEnd) box.scrollTop = box.scrollHeight;
+    $("lg-info").textContent = `${lgItems.length} lines shown`;
+    $("lg-dl").href = "data:text/plain;charset=utf-8," + encodeURIComponent(lgItems.map(lgText).join("\n") + "\n");
+  }
+  async function lgLoad(reset) {
+    if (reset) { lgLast = 0; lgItems = []; }
+    const p = new URLSearchParams({ since: String(lgLast), level: $("lg-level").value, area: $("lg-area").value, q: $("lg-q").value });
+    let r;
+    try { r = await api("/api/logs?" + p); } catch { return; }
+    lgLast = r.last_id;
+    lgItems = lgItems.concat(r.entries).slice(-1500);
+    const sel = $("lg-area"), cur = sel.value;
+    if (sel.options.length - 1 !== r.areas.length) { sel.innerHTML = `<option value="">All</option>` + r.areas.map((a) => `<option ${a === cur ? "selected" : ""}>${esc(a)}</option>`).join(""); }
+    if (reset || r.entries.length) lgRender();
+  }
+  function lgSchedule() {
+    clearTimeout(lgTimer);
+    if (location.hash !== "#logs") return;
+    lgTimer = setTimeout(async () => { if ($("lg-live").checked) await lgLoad(false); lgSchedule(); }, 3000);
+  }
+  for (const id of ["lg-level", "lg-area"]) $(id).addEventListener("change", () => lgLoad(true));
+  let lgQt; $("lg-q").addEventListener("input", () => { clearTimeout(lgQt); lgQt = setTimeout(() => lgLoad(true), 300); });
+  document.addEventListener("ww:tab", (e) => { if (e.detail === "logs") { lgLoad(true).then(() => { $("lg-out").scrollTop = $("lg-out").scrollHeight; }); lgSchedule(); } });
+
   // ------------------------------------------------------------ settings: sub-tabs and collapsible cards
   const subKey = "ww-sub";
   function showSub(name) {
@@ -325,7 +355,7 @@
   $("m-logout").addEventListener("click", () => { menu(false); $("logout").click(); });
   $("bell").addEventListener("click", () => { try { localStorage.setItem("ww-sub", "connections"); } catch {} });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu(false); });
-  function markMenu(tab) { const on = tab === "lists" || tab === "settings"; if (on) $("menubtn").setAttribute("aria-current", "page"); else $("menubtn").removeAttribute("aria-current"); }
+  function markMenu(tab) { const on = tab === "lists" || tab === "settings" || tab === "logs"; if (on) $("menubtn").setAttribute("aria-current", "page"); else $("menubtn").removeAttribute("aria-current"); }
   window.addEventListener("hashchange", () => markMenu(location.hash.slice(1)));
   markMenu(location.hash.slice(1));
 

@@ -8,8 +8,8 @@ Create once in UniFi (not automatic):
   2. A firewall rule that blocks traffic to this group (e.g. LAN -> WAN, destination = group)
   3. A local API user with minimal permissions
 
-Environment variables: UNIFI_URL, UNIFI_USER, UNIFI_PASS, UNIFI_SITE (default "default"),
-UNIFI_GROUP (default "wardwire"), UNIFI_DRY_RUN (default "true"),
+Environment variables: UNIFI_URL, UNIFI_API_KEY (or UNIFI_USER + UNIFI_PASS), UNIFI_SITE (default "default"),
+UNIFI_GROUP (default "wardwire", "-" = off), UNIFI_GROUP_DOH, UNIFI_AUTO (default "false"), UNIFI_DRY_RUN (default "true"),
 UNIFI_VERIFY_TLS ("true"|"false"|path to a CA file, default "true").
 """
 from __future__ import annotations
@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import ssl
+import time
 import urllib.request
 from pathlib import Path
 
@@ -163,17 +164,45 @@ def _sync_split(cfg: Config, client, src_name: str, base: str, gtype: str, dry: 
     return out
 
 
-def sync(cfg: Config, dry_run: bool | None = None, client: Client | None = None) -> dict:
-    """IPv4 group (UNIFI_GROUP); additionally IPv6 (UNIFI_GROUP6, type ipv6-address-group) when set."""
-    env = os.environ
-    url = env.get("UNIFI_URL")
-    if not url and client is None:
+def make_client(env=None) -> Client:
+    env = os.environ if env is None else env
+    if not env.get("UNIFI_URL"):
         raise UnifiError("UNIFI_URL is not set")
-    dry = (env.get("UNIFI_DRY_RUN", "true").lower() != "false") if dry_run is None else dry_run
+    return Client(env["UNIFI_URL"], env.get("UNIFI_USER", ""), env.get("UNIFI_PASS", ""),
+                  env.get("UNIFI_SITE", "default"), env.get("UNIFI_VERIFY_TLS", "true"), env.get("UNIFI_API_KEY", ""))
+
+
+def main_group(env=None) -> str:
+    """Name of the security-IP group; "-" or "off" switches that group off (only the DoH group is kept then)."""
+    env = os.environ if env is None else env
+    g = env.get("UNIFI_GROUP", "wardwire").strip()
+    return "" if g.lower() in ("", "-", "off") else g
+
+
+def auto_enabled(env=None) -> bool:
+    """The build loop only syncs by itself when UNIFI_URL is set and UNIFI_AUTO=true (default: buttons only)."""
+    env = os.environ if env is None else env
+    return bool(env.get("UNIFI_URL")) and env.get("UNIFI_AUTO", "false").lower() == "true"
+
+
+def sync(cfg: Config, dry_run: bool | None = None, client: Client | None = None) -> dict:
+    """Security-IP group (UNIFI_GROUP, optional), DoH group (UNIFI_GROUP_DOH) and IPv6 group (UNIFI_GROUP6).
+    wardwire only ever touches the groups named here (and their numbered continuations)."""
+    env = os.environ
     if client is None:
-        client = Client(url, env.get("UNIFI_USER", ""), env.get("UNIFI_PASS", ""),
-                        env.get("UNIFI_SITE", "default"), env.get("UNIFI_VERIFY_TLS", "true"), env.get("UNIFI_API_KEY", ""))
-    result = _sync_split(cfg, client, "ips-unifi.txt", env.get("UNIFI_GROUP", "wardwire"), "address-group", dry)
+        client = make_client(env)
+    dry = (env.get("UNIFI_DRY_RUN", "true").lower() != "false") if dry_run is None else dry_run
+    result: dict = {}
+    mg = main_group(env)
+    if mg:
+        result = _sync_split(cfg, client, "ips-unifi.txt", mg, "address-group", dry)
+    gd = env.get("UNIFI_GROUP_DOH", "").strip()
+    if gd:
+        try:
+            result["doh"] = _sync_split(cfg, client, "ips-doh.txt", gd, "address-group", dry)
+        except UnifiError as e:
+            result["doh"] = {"error": str(e)}
+            log.error("UniFi DoH group: %s", e)
     g6 = env.get("UNIFI_GROUP6", "").strip()
     if g6:
         try:
@@ -181,4 +210,52 @@ def sync(cfg: Config, dry_run: bool | None = None, client: Client | None = None)
         except UnifiError as e:
             result["v6"] = {"error": str(e)}
             log.error("UniFi IPv6: %s", e)
+    if not result:
+        raise UnifiError("No group configured: set UNIFI_GROUP_DOH (and/or UNIFI_GROUP)")
     return result
+
+
+def _flat(result: dict) -> list[dict]:
+    """One row per configured list: name, entries, add, remove, applied, error."""
+    rows = []
+    for key, label in (("main", None), ("doh", "doh"), ("v6", "v6")):
+        r = result if key == "main" else result.get(label)
+        if not r or (key == "main" and "group" not in r):
+            continue
+        if "error" in r and "group" not in r:
+            rows.append({"group": label, "error": r["error"]})
+            continue
+        rows.append({"group": r.get("group"), "entries": r.get("entries", r.get("new")), "current": r.get("current"),
+                     "add": r.get("add"), "remove": r.get("remove"), "applied": r.get("applied"), "created": r.get("created", False)})
+    return rows
+
+
+def record(cfg: Config, mode: str, result: dict | None, error: str | None = None) -> dict:
+    """Remember the last run (state/unifi-last.json) for the dashboard. mode: preview | sync | auto."""
+    out = {"time": int(time.time()), "mode": mode, "ok": error is None, "error": error,
+           "dry_run": bool(result and any(r.get("dry_run") for r in [result] + [result.get(k) or {} for k in ("doh", "v6")])),
+           "groups": _flat(result) if result else []}
+    try:
+        cfg.ensure_dirs()
+        (cfg.state_dir / "unifi-last.json").write_text(json.dumps(out), encoding="utf-8")
+    except OSError as e:
+        log.warning("could not save the UniFi status: %s", e)
+    return out
+
+
+def last(cfg: Config) -> dict | None:
+    try:
+        return json.loads((cfg.state_dir / "unifi-last.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def run(cfg: Config, mode: str, client: Client | None = None) -> dict:
+    """mode 'preview' = dry run, 'sync' = real (button), 'auto' = follows UNIFI_DRY_RUN. Always records the outcome."""
+    dry = True if mode == "preview" else False if mode == "sync" else None
+    try:
+        res = sync(cfg, dry_run=dry, client=client)
+    except Exception as e:
+        record(cfg, mode, None, str(getattr(e, "reason", e))[:300])
+        raise
+    return record(cfg, mode, res)

@@ -35,9 +35,9 @@ def cmd_run(cfg) -> int:
                 buildmod.run_build(cfg)
             finally:
                 control.mark(False)
-            if os.environ.get("UNIFI_URL"):
+            if unifi.auto_enabled():
                 try:
-                    unifi.sync(cfg)
+                    unifi.run(cfg, "auto")
                 except Exception as e:
                     log.error("UniFi sync failed: %s", e)
         except Exception:

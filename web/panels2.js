@@ -218,7 +218,7 @@
     ["Pi-hole 2", "pihole2", [["PIHOLE_2_NAME", "Name"], ["PIHOLE_2_DESC", "Description (e.g. Portainer)"], ["PIHOLE_2_URL", "URL (http://10.0.0.29)"], ["PIHOLE_2_PASSWORD", "App password", true]]],
     ["Virtual IP", "vip", [["PIHOLE_VIP_URL", "URL (http://10.0.0.8)"]]],
     ["Mail alerts", "mail", [["SMTP_HOST", "SMTP host"], ["SMTP_PORT", "Port"], ["MAIL_FROM", "Sender"], ["MAIL_TO", "Recipient(s)"]]],
-    ["UniFi", "unifi", [["UNIFI_URL", "URL"], ["UNIFI_USER", "User"], ["UNIFI_PASS", "Password", true], ["UNIFI_API_KEY", "API key (instead of user and password)", true], ["UNIFI_SITE", "Site"], ["UNIFI_GROUP", "IPv4 group"], ["UNIFI_GROUP6", "IPv6 group (optional)"], ["UNIFI_DRY_RUN", "Dry run (true/false)"]]],
+    ["UniFi", "unifi", [["UNIFI_URL", "URL"], ["UNIFI_USER", "User"], ["UNIFI_PASS", "Password", true], ["UNIFI_API_KEY", "API key (instead of user and password)", true], ["UNIFI_SITE", "Site (default)"], ["UNIFI_VERIFY_TLS", "Check certificate (false for the UDM's self-signed one)"], ["UNIFI_GROUP_DOH", "DoH server group (e.g. wardwire-doh-ips)"], ["UNIFI_GROUP", "Security IP group (- = off)"], ["UNIFI_GROUP6", "IPv6 group (optional)"], ["UNIFI_AUTO", "Update automatically after every build (true/false)"], ["UNIFI_DRY_RUN", "Dry run for automatic updates (true/false)"]]],
     ["Tokens", null, [["LIST_TOKEN", "List token (lists need ?token=...)", true], ["METRICS_TOKEN", "Metrics token (enables /metrics)", true]]],
     ["Replica sync", null, [["SYNC_TOKEN", "Token others need to copy my settings (primary)", true], ["SYNC_FROM", "Primary URL (set this on the replica)"], ["SYNC_FROM_TOKEN", "Primary's token (replica)", true]]],
     ["Notifications", "webhook", [["NTFY_URL", "ntfy topic URL (e.g. https://ntfy.sh/my-topic)", true], ["NTFY_TOKEN", "ntfy access token (optional)", true], ["TELEGRAM_BOT_TOKEN", "Telegram bot token (from @BotFather)", true], ["TELEGRAM_CHAT_ID", "Telegram chat ID"], ["WEBHOOK_URL", "Webhook URL (JSON POST)", true], ["UPTIME_KUMA_URL", "Uptime Kuma push URL", true]]],
@@ -230,7 +230,8 @@
     $("conn-form").innerHTML = GROUPS.map(([title, test, fields]) => `<fieldset><legend>${esc(title)}</legend><div class="connrow">${fields.map(([k, label, secret]) =>
       `<label class="field">${esc(label)}<input type="${secret ? "password" : "text"}" data-conn="${k}" autocomplete="off" spellcheck="false" value="${secret ? "" : esc(c[k].value || "")}" placeholder="${esc(ph(k, secret, c))}">
         <span class="src">${esc(c[k].source === "dashboard" ? "set here" : c[k].source === "environment" ? "from Portainer" : "not set")}${secret && c[k].set ? ` · <a href="#" data-clear="${k}">clear</a>` : ""}</span></label>`).join("")}</div>
-      <div class="inline"><button class="btn small" data-save-conn="${esc(title)}" type="button">Save</button>${test ? `<button class="btn ghost small" data-test="${test}" type="button">Test</button>` : ""}<button class="btn ghost small connclose" type="button">Close</button><span class="small muted" data-connmsg="${esc(title)}" aria-live="polite"></span></div></fieldset>`).join("");
+      ${test === "unifi" ? `<div class="small muted" data-unifistat aria-live="polite">Loading status …</div>` : ""}
+      <div class="inline"><button class="btn small" data-save-conn="${esc(title)}" type="button">Save</button>${test ? `<button class="btn ghost small" data-test="${test}" type="button">Test</button>` : ""}${test === "unifi" ? `<button class="btn ghost small" data-unifi="preview" type="button">Preview</button><button class="btn small" data-unifi="sync" type="button">Update groups now</button>` : ""}<button class="btn ghost small connclose" type="button">Close</button><span class="small muted" data-connmsg="${esc(title)}" aria-live="polite"></span></div></fieldset>`).join("");
     let nodes = [];
     try { nodes = (await api("/api/pihole")).nodes || []; } catch {}
     const norm = (u) => String(u || "").replace(/\/+$/, "");
@@ -245,6 +246,7 @@
       return `<button type="button" class="ctile" data-conn-open="${i}"><b>${esc(head)}</b><span class="small muted">${esc(head === title ? "" : title)}</span>${st}</button>`;
     }).join("");
     if (openConn != null) setConnOpen(openConn);
+    loadUnifiStatus();
   }
   let openConn = null;
   function setConnOpen(i) {
@@ -258,6 +260,35 @@
     if (e.target.closest(".connclose") || e.target.id === "conn-backdrop") setConnOpen(null);
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openConn != null) setConnOpen(null); });
+  const unifiText = (l) => {
+    if (!l) return "No run yet.";
+    const when = new Date(l.time * 1000).toLocaleString();
+    const mode = { preview: "preview", sync: "update", auto: "automatic run" }[l.mode] || l.mode;
+    if (!l.ok) return `✕ ${when} (${mode}): ${l.error}`;
+    const rows = (l.groups || []).map((g) => g.error ? `${g.group}: ${g.error}` : `${g.group}: ${g.entries} entries, +${g.add} / −${g.remove}${g.created ? ", new group" : ""}${g.applied ? ", written" : ""}`);
+    return `✓ ${when} (${mode}${l.dry_run && l.mode !== "preview" ? ", dry run: nothing written" : ""}): ${rows.join(" · ") || "nothing to do"}`;
+  };
+  async function loadUnifiStatus() {
+    const el = document.querySelector("[data-unifistat]");
+    if (!el) return;
+    try {
+      const u = await api("/api/unifi");
+      el.textContent = `Automatic: ${u.auto ? "on" + (u.dry_run ? " (dry run)" : "") : "off (buttons only)"} · Groups: ${u.groups.join(", ") || "none set"} · Last: ${unifiText(u.last)}`;
+    } catch { el.textContent = ""; }
+  }
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-unifi]");
+    if (!b) return;
+    const fs = b.closest("fieldset"), m = fs.querySelector("[data-connmsg]");
+    const say = (x, c) => { m.textContent = x; m.className = "small " + (c || "muted"); };
+    if (b.dataset.unifi === "sync" && !confirm("Write the DoH IP list into the UniFi group now?")) return;
+    say(b.dataset.unifi === "sync" ? "Updating …" : "Calculating …");
+    try {
+      const r = await api("/api/unifi/sync", { preview: b.dataset.unifi === "preview" });
+      say(r.ok ? unifiText(r.result) : "✕ " + r.error, r.ok ? "ok" : "crit");
+      loadUnifiStatus();
+    } catch (er) { if (er.message !== "auth") say(er.message, "crit"); }
+  });
   document.addEventListener("click", async (e) => {
     const clr = e.target.closest("[data-clear]");
     if (clr) { e.preventDefault(); try { await api("/api/connections", { values: { [clr.dataset.clear]: "__clear__" } }); await loadConnections(); document.dispatchEvent(new Event("ww:connections")); } catch (er) { alert(er.message); } return; }

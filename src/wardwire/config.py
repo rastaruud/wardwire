@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 DOMAIN_KINDS = {"domain", "allow_domain"}
-IP_KINDS = {"ip", "allow_ip"}
+IP_KINDS = {"ip", "allow_ip", "doh_ip"}
 KINDS = DOMAIN_KINDS | IP_KINDS
 IP_CATEGORY = "ips"
 

@@ -463,6 +463,21 @@ def run_build(cfg: Config, refresh_geo: bool = True, preview: bool = False) -> d
                          f"IPv6 for UniFi (max. {cfg.unifi_max_entries})", dry=preview))
     files[-1].update(kind="ip", category=IP_CATEGORY)
 
+    # DoH/encrypted-DNS server IPs: no scoring, own file and own UniFi group (blocked from every client except the Pi-holes)
+    doh_nets = []
+    for r in results:
+        if r.feed.kind == "doh_ip":
+            for e in r.entries:
+                try:
+                    n = ipaddress.ip_network(e, strict=False)
+                except ValueError:
+                    continue
+                if n.version == 4 and n.is_global:
+                    doh_nets.append(n)
+    if any(r.feed.kind == "doh_ip" for r in results):
+        files.append(publish(cfg, "ips-doh.txt", ip_lines(collapse(doh_nets)), started, "DoH / encrypted DNS server IPs (IPv4)", dry=preview))
+        files[-1].update(kind="ip", category="doh")
+
     for f in files:
         if f["held"]:
             problems.append(f"{f['file']}: list would shrink sharply ({f['computed']} instead of {f['entries']}), keeping the old version")

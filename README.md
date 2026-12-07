@@ -50,7 +50,10 @@ Set values in Portainer, not in the YAML file.
 | `UNIFI_URL` | empty (UniFi off) | e.g. `https://10.0.0.1`. The UniFi sync only runs when this is set |
 | `UNIFI_USER` / `UNIFI_PASS` | empty | local UniFi user with minimal rights (required as soon as `UNIFI_URL` is set) |
 | `UNIFI_SITE` | `default` | UniFi site |
-| `UNIFI_GROUP` | `wardwire` | name of the IPv4 address group in UniFi |
+| `UNIFI_GROUP` | `wardwire` (stack file: `-`) | name of the security-IP group; `-` = off |
+| `UNIFI_GROUP_DOH` | empty (stack file: `wardwire-doh-ips`) | group for the DoH server IPs (HaGeZi `ips/doh.txt`) |
+| `UNIFI_API_KEY` | empty | API key (Network > Control Plane > Integrations) instead of user and password |
+| `UNIFI_AUTO` | `false` | `true` = update the groups after every build; `false` = buttons only |
 | `UNIFI_DRY_RUN` | `true` | dry run. Switch to `false` only when the result looks right |
 | `UNIFI_VERIFY_TLS` | `true` | `false` for a self-signed certificate, or a path to a CA file |
 
@@ -284,6 +287,12 @@ PYTHONPATH=src pytest -q
 
 ## Alerts
 Settings > Connections > Alerts controls what is mailed. A problem is reported once when it has lasted `checks in a row` checks (5 min apart); mails are limited by `minutes between mails`. Defaults: drift and security alerts off, all-clear off. Stored in `state/alerts.json`.
+
+## DoH blocking with UniFi (0.11.0)
+1. UniFi: create an API key (Settings > Control Plane > Integrations, expiry Never). Enter it in wardwire: Settings > Connections > UniFi (`API key`, `URL https://10.0.0.1`, `Check certificate = false`, `DoH server group = wardwire-doh-ips`). Press **Test**.
+2. Press **Preview**, then **Update groups now**. wardwire creates the group `wardwire-doh-ips` (about 1300 IPv4 addresses) and only ever changes that group. It refuses to replace a group with a list that is less than half the size.
+3. In UniFi, create **the rule yourself**: Block, source zone Internal (Network Default), destination External, destination IP group `wardwire-doh-ips`, **port 443 only** (TCP/UDP). Do not block all ports: the list contains resolvers such as 1.1.1.1, 8.8.8.8 and 9.9.9.9. Keep `Allow DNS from Pi-holes` above it. Turn Flows Logging off on rules that matter for the guest portal (UniFi 11.1.61 broke the portal with it).
+4. Optional: `UNIFI_AUTO=true` keeps the group current after every build (use `UNIFI_DRY_RUN=false` for real writes).
 
 ## UniFi dynamic blocking: setup
 1. In UniFi create a local API key (Network > Integrations) or a local user with minimal rights. Enter it in Settings > Connections > UniFi.

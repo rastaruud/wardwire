@@ -55,7 +55,10 @@ services:
       UNIFI_USER: ${UNIFI_USER:-}
       UNIFI_PASS: ${UNIFI_PASS:-}
       UNIFI_SITE: ${UNIFI_SITE:-default}
-      UNIFI_GROUP: ${UNIFI_GROUP:-wardwire}
+      UNIFI_GROUP: ${UNIFI_GROUP:--}                 # "-" = no security-IP group (only the DoH group is kept)
+      UNIFI_GROUP_DOH: ${UNIFI_GROUP_DOH:-wardwire-doh-ips}
+      UNIFI_API_KEY: ${UNIFI_API_KEY:-}               # instead of user and password
+      UNIFI_AUTO: ${UNIFI_AUTO:-false}                # true = update the groups after every build; false = buttons only
       UNIFI_DRY_RUN: ${UNIFI_DRY_RUN:-true}
       UNIFI_VERIFY_TLS: ${UNIFI_VERIFY_TLS:-true}   # UniFi usually has a self-signed certificate: false or a path to a CA file
 

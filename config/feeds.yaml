@@ -49,5 +49,8 @@ feeds:
   - {name: greensnow,           kind: ip, weight: 1, url: "https://blocklist.greensnow.co/greensnow.txt"}
   - {name: cins-army,           kind: ip, weight: 1, url: "https://cinsscore.com/list/ci-badguys.txt"}
 
+  # ---- DoH / encrypted DNS server IPs: own file ips-doh.txt, own UniFi group (UNIFI_GROUP_DOH), no scoring ---
+  - {name: hagezi-doh-ips,      kind: doh_ip, weight: 1, url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/ips/doh.txt"}
+
   # ---- allowlist feed (keeps Cloudflare ranges from being blocked) -------------------
   - {name: allow-cloudflare-v4, kind: allow_ip, url: "https://www.cloudflare.com/ips-v4"}

@@ -318,3 +318,37 @@ def test_hourly_previous(tmp_path, monkeypatch):
     prev = c._remember(hist)
     assert [r["blocked"] for r in prev["n1"]] == [30]           # only the 24..47 h window
     assert (tmp_path / "ph_hourly.json").exists()
+
+
+def test_doh_ip_list_and_group(env, monkeypatch):
+    """Step 13: doh_ip feeds -> ips-doh.txt (IPv4, global only, no scoring/allowlist) -> own UniFi group."""
+    import yaml
+    from wardwire import build, unifi
+    from wardwire.config import load_config
+    (env.root / "doh.txt").write_text("# doh\n1.1.1.1\n1.0.0.1\n8.8.8.8\n10.1.1.1\n2606:4700:4700::1111\n104.16.0.5\n")
+    raw = yaml.safe_load((env.cfgdir / "feeds.yaml").read_text())
+    raw["feeds"].append({"name": "doh", "kind": "doh_ip", "weight": 1, "url": f"{env.base}/doh.txt"})
+    (env.cfgdir / "feeds.yaml").write_text(yaml.safe_dump(raw))
+    cfg = load_config(env.cfgdir)
+    cfg.ensure_dirs()
+    build.run_build(cfg, refresh_geo=False)
+    got = set((cfg.public_dir / "ips-doh.txt").read_text().splitlines()[1:])
+    # 104.16.0.5 is in the Cloudflare allowlist feed, but the DoH list is for blocking DoH servers, so it stays; private + IPv6 are dropped
+    assert got == {"1.0.0.1/32", "1.1.1.1/32", "8.8.8.8/32", "104.16.0.5/32"} or got == {"1.0.0.1", "1.1.1.1", "8.8.8.8", "104.16.0.5"}
+    assert "1.1.1.1" not in (cfg.public_dir / "ips.txt").read_text()    # not mixed into the security IP list
+
+    class C:
+        def __init__(self):
+            self.g = []; self.created = []
+        def groups(self): return self.g
+        def update_group(self, g): pass
+        def create_group(self, n, t, m): self.created.append((n, t, len(m)))
+    cfg.unifi_max_entries = 100
+    monkeypatch.setenv("UNIFI_GROUP_DOH", "wardwire-doh")
+    c = C()
+    r = unifi.sync(cfg, dry_run=False, client=c)
+    assert ("wardwire-doh", "address-group", 4) in c.created and r["doh"]["applied"]
+    monkeypatch.delenv("UNIFI_GROUP_DOH")
+    c2 = C()
+    unifi.sync(cfg, dry_run=False, client=c2)
+    assert all(n != "wardwire-doh" for n, _, _ in c2.created)             # not configured = not touched

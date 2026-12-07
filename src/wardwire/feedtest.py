@@ -11,7 +11,7 @@ from .parse import parse_feed
 
 
 def test_feed(cfg: Config, url: str, kind: str) -> dict:
-    is_ip = kind in ("ip", "allow_ip")
+    is_ip = kind in ("ip", "allow_ip", "doh_ip")
     feed = Feed("_test", url, kind, "test")
     t0 = time.monotonic()
     dl = fetch.download(cfg, feed.__class__("_test-nocache-" + str(int(t0)), url, kind, "test"))

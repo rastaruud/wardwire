@@ -335,7 +335,7 @@ def make_handler(app: App):
         def _api_get(self, path: str, url) -> bool:
             s = self._session()
             q = parse_qs(url.query)
-            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export")
+            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export", "/api/unifi")
             if path in admin_only and s.get("role") != "admin":
                 self._json(403, {"error": "Admin role required"})
                 return True
@@ -367,6 +367,13 @@ def make_handler(app: App):
                 self._json(200, app.pihole.extra(force=bool(q.get("refresh"))) if app.pihole.enabled else {"history": {}, "feed_hits": {}, "sample_domains": 0})
             elif path == "/api/pihole/gravity":
                 self._json(200, dict(app.pihole.gravity_state))
+            elif path == "/api/unifi":
+                from . import unifi as unifimod
+                env = os.environ
+                self._json(200, {"configured": bool(env.get("UNIFI_URL")), "auto": unifimod.auto_enabled(),
+                                        "dry_run": env.get("UNIFI_DRY_RUN", "true").lower() != "false",
+                                        "groups": [g for g in (unifimod.main_group(), env.get("UNIFI_GROUP_DOH", "").strip(), env.get("UNIFI_GROUP6", "").strip()) if g],
+                                        "last": unifimod.last(cfg)})
             elif path == "/api/connections":
                 self._json(200, connections.describe(cfg))
             elif path == "/api/logs":
@@ -557,6 +564,16 @@ def make_handler(app: App):
                     app.reload_connections()
                     app.audit.log("connections", user, ip, "changed: " + ", ".join(sorted(k for k, v in vals.items() if v != "")))
                     return self._json(200, {"ok": True, "connections": connections.describe(cfg)})
+                if path == "/api/unifi/sync":
+                    from . import unifi as unifimod
+                    mode = "preview" if b.get("preview") else "sync"
+                    try:
+                        res = unifimod.run(cfg, mode)
+                    except Exception as e:
+                        app.audit.log("unifi-" + mode, user, ip, str(e)[:200], ok=False)
+                        return self._json(200, {"ok": False, "error": str(getattr(e, "reason", e))[:300]})
+                    app.audit.log("unifi-" + mode, user, ip, ", ".join(f"{g.get('group')}: +{g.get('add')}/-{g.get('remove')}" for g in res["groups"] if "error" not in g)[:300])
+                    return self._json(200, {"ok": True, "result": res})
                 if path == "/api/connections/test":
                     return self._json(200, self._conn_test(str(b.get("what", ""))))
                 if path == "/api/pihole/blocking":
@@ -693,12 +710,13 @@ def make_handler(app: App):
                     env = os.environ
                     if not env.get("UNIFI_URL"):
                         return {"ok": False, "error": "not configured"}
-                    c = unifimod.Client(env["UNIFI_URL"], env.get("UNIFI_USER", ""), env.get("UNIFI_PASS", ""),
-                                        env.get("UNIFI_SITE", "default"), env.get("UNIFI_VERIFY_TLS", "true"), env.get("UNIFI_API_KEY", ""))
+                    c = unifimod.make_client(env)
                     names = {g.get("name"): g.get("group_type") for g in c.groups()}
-                    want = [env.get("UNIFI_GROUP", "wardwire")] + ([env["UNIFI_GROUP6"]] if env.get("UNIFI_GROUP6") else [])
+                    want = [g for g in (unifimod.main_group(env), env.get("UNIFI_GROUP6", "").strip(), env.get("UNIFI_GROUP_DOH", "").strip()) if g]
                     missing = [g for g in want if g not in names]
                     note = f" Missing groups are created on the first real sync: {', '.join(missing)}." if missing else ""
+                    if not want:
+                        note = " No group is configured yet (set the DoH group)."
                     return {"ok": True, "message": f"connected, {len(names)} firewall groups found." + note}
                 if what == "webhook":
                     env = os.environ

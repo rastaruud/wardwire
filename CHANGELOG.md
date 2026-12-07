@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+- UniFi: Settings > Connections > UniFi now has **Preview** (shows what would change, writes nothing) and **Update groups now** (writes). Last result is shown there.
+- UniFi: the DoH server group (`UNIFI_GROUP_DOH`, default `wardwire-doh-ips`) is the main use. The security-IP group is optional (`UNIFI_GROUP=-` switches it off). wardwire only ever changes the groups named in its settings.
+- UniFi: new switch `UNIFI_AUTO` (default `false`): update automatically after every build. Automatic runs obey `UNIFI_DRY_RUN`; the button always writes. **Behaviour change:** earlier versions synced after every build as soon as `UNIFI_URL` was set.
+- UniFi: `UNIFI_VERIFY_TLS` and `UNIFI_API_KEY` can now be set in the dashboard (the UDM's certificate is self-signed: `false`).
+- The status of the last run is stored in `state/unifi-last.json` (no secrets); button actions are in the audit log.
+
 ## 0.10.0
 - Pi-hole: "Enable" only appears when blocking is off; Pause/Disable only when it is on.
 - Pi-hole: blocked queries are now a line chart (last 24 h) with a dashed line for the 24 h before, hover numbers and a numbers table. Hourly values are kept for 9 days.

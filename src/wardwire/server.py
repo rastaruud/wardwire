@@ -717,7 +717,8 @@ def make_handler(app: App):
                     note = f" Missing groups are created on the first real sync: {', '.join(missing)}." if missing else ""
                     if not want:
                         note = " No group is configured yet (set the DoH group)."
-                    return {"ok": True, "message": f"connected, {len(names)} firewall groups found." + note}
+                    via = f" Reached via the fallback address ({c.url})." if c.using_fallback else ""
+                    return {"ok": True, "message": f"connected, {len(names)} firewall groups found." + via + note}
                 if what == "webhook":
                     env = os.environ
                     res = []

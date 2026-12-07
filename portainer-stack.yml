@@ -58,6 +58,8 @@ services:
       UNIFI_GROUP: ${UNIFI_GROUP:--}                 # "-" = no security-IP group (only the DoH group is kept)
       UNIFI_GROUP_DOH: ${UNIFI_GROUP_DOH:-wardwire-doh-ips}
       UNIFI_API_KEY: ${UNIFI_API_KEY:-}               # instead of user and password
+      UNIFI_URL_FALLBACK: ${UNIFI_URL_FALLBACK:-}      # optional second address (e.g. https://10.0.0.1 when UNIFI_URL is the Traefik name)
+      UNIFI_VERIFY_TLS_FALLBACK: ${UNIFI_VERIFY_TLS_FALLBACK:-}
       UNIFI_AUTO: ${UNIFI_AUTO:-false}                # true = update the groups after every build; false = buttons only
       UNIFI_DRY_RUN: ${UNIFI_DRY_RUN:-true}
       UNIFI_VERIFY_TLS: ${UNIFI_VERIFY_TLS:-true}   # UniFi usually has a self-signed certificate: false or a path to a CA file

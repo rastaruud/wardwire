@@ -13,9 +13,9 @@ import threading
 from .config import Config
 
 SECRETS = {"SYNC_TOKEN", "SYNC_FROM_TOKEN", "PIHOLE_1_PASSWORD", "PIHOLE_2_PASSWORD", "UNIFI_PASS", "UNIFI_API_KEY", "LIST_TOKEN", "METRICS_TOKEN", "WEBHOOK_URL", "UPTIME_KUMA_URL", "NTFY_URL", "NTFY_TOKEN", "TELEGRAM_BOT_TOKEN"}
-URLS = {"SYNC_FROM", "PIHOLE_1_URL", "PIHOLE_2_URL", "PIHOLE_VIP_URL", "UNIFI_URL", "WEBHOOK_URL", "UPTIME_KUMA_URL", "NTFY_URL"}
+URLS = {"SYNC_FROM", "PIHOLE_1_URL", "PIHOLE_2_URL", "PIHOLE_VIP_URL", "UNIFI_URL", "UNIFI_URL_FALLBACK", "WEBHOOK_URL", "UPTIME_KUMA_URL", "NTFY_URL"}
 PLAIN = {"TELEGRAM_CHAT_ID", "PIHOLE_1_DESC", "PIHOLE_2_DESC", "PIHOLE_1_NAME", "PIHOLE_2_NAME", "SMTP_HOST", "SMTP_PORT", "MAIL_FROM", "MAIL_TO", "UNIFI_USER", "UNIFI_SITE",
-         "UNIFI_GROUP", "UNIFI_GROUP6", "UNIFI_GROUP_DOH", "UNIFI_DRY_RUN", "UNIFI_AUTO", "UNIFI_VERIFY_TLS"}
+         "UNIFI_GROUP", "UNIFI_GROUP6", "UNIFI_GROUP_DOH", "UNIFI_DRY_RUN", "UNIFI_AUTO", "UNIFI_VERIFY_TLS", "UNIFI_VERIFY_TLS_FALLBACK"}
 KEYS = SECRETS | URLS | PLAIN
 NAME_RE = re.compile(r"^[A-Za-z0-9 ._-]{1,30}$")
 _lock = threading.Lock()
@@ -71,8 +71,8 @@ def _check(key: str, val: str) -> str:
         raise ConnectionsError(f"{key}: 1-40 characters, no < or >")
     elif key in ("UNIFI_DRY_RUN", "UNIFI_AUTO") and val.lower() not in ("true", "false"):
         raise ConnectionsError(f"{key}: true or false")
-    elif key == "UNIFI_VERIFY_TLS" and val.lower() not in ("true", "false") and not val.startswith("/"):
-        raise ConnectionsError("UNIFI_VERIFY_TLS: true, false or the path to a CA file")
+    elif key in ("UNIFI_VERIFY_TLS", "UNIFI_VERIFY_TLS_FALLBACK") and val.lower() not in ("true", "false") and not val.startswith("/"):
+        raise ConnectionsError(f"{key}: true, false or the path to a CA file")
     elif len(val) > 500:
         raise ConnectionsError(f"{key}: too long")
     return val

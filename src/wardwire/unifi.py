@@ -9,7 +9,7 @@ Create once in UniFi (not automatic):
   3. A local API user with minimal permissions
 
 Environment variables: UNIFI_URL, UNIFI_API_KEY (or UNIFI_USER + UNIFI_PASS), UNIFI_SITE (default "default"),
-UNIFI_GROUP (default "wardwire", "-" = off), UNIFI_GROUP_DOH, UNIFI_AUTO (default "false"), UNIFI_DRY_RUN (default "true"),
+UNIFI_URL_FALLBACK (second address, tried when the first is unreachable), UNIFI_GROUP (default "wardwire", "-" = off), UNIFI_GROUP_DOH, UNIFI_AUTO (default "false"), UNIFI_DRY_RUN (default "true"),
 UNIFI_VERIFY_TLS ("true"|"false"|path to a CA file, default "true").
 """
 from __future__ import annotations
@@ -20,6 +20,8 @@ import logging
 import os
 import ssl
 import time
+import urllib.error
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -44,38 +46,79 @@ def _ssl_context(verify: str) -> ssl.SSLContext:
 
 
 class Client:
-    def __init__(self, url: str, user: str, password: str, site: str, verify: str, api_key: str = ""):
-        self.url = url.rstrip("/")
+    """Talks to the UDM. `fallback_url` is a second address that is tried when the first one cannot be reached
+    (connection refused, timeout, DNS failure). An answer from the server, even an error such as 401, never triggers it.
+    Each address has its own certificate setting (`verify`, `fallback_verify`; empty = same as the first)."""
+
+    def __init__(self, url: str, user: str, password: str, site: str, verify: str, api_key: str = "",
+                 fallback_url: str = "", fallback_verify: str | None = None):
+        self.primary = url.rstrip("/")
+        self.fallback_url = (fallback_url or "").strip().rstrip("/")
+        self._fallback_verify = fallback_verify or verify
+        self.url = self.primary                     # the address in use; the primary one is tried first when a client is created
+        self.using_fallback = False
         self.site = site
         self.api_key = api_key
+        self._user, self._password = user, password
         self.csrf: str | None = None
-        jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(jar), urllib.request.HTTPSHandler(context=_ssl_context(verify))
-        )
+        self._logged_in: str | None = None
+        self._openers = {}
+        for base, v in ((self.primary, verify), (self.fallback_url, self._fallback_verify)):
+            if base and base not in self._openers:
+                self._openers[base] = urllib.request.build_opener(
+                    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), urllib.request.HTTPSHandler(context=_ssl_context(v)))
         if not api_key:
-            self._login(user, password)
+            self._login(self.primary)
 
-    def _req(self, method: str, path: str, body: dict | None = None):
+    def _do(self, base: str, method: str, path: str, body: dict | None = None):
         data = json.dumps(body).encode() if body is not None else None
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if self.api_key:
             headers["X-API-KEY"] = self.api_key
-        if self.csrf:
+        if self.csrf and self._logged_in == base:
             headers["X-CSRF-Token"] = self.csrf
-        req = urllib.request.Request(self.url + path, data=data, headers=headers, method=method)
-        with self.opener.open(req, timeout=30) as r:
+        req = urllib.request.Request(base + path, data=data, headers=headers, method=method)
+        with self._openers[base].open(req, timeout=30) as r:
             tok = r.headers.get("X-CSRF-Token") or r.headers.get("X-Updated-CSRF-Token")
             if tok:
                 self.csrf = tok
             raw = r.read()
             return json.loads(raw) if raw else {}
 
-    def _login(self, user: str, password: str) -> None:
+    def _login(self, base: str) -> None:
         try:
-            self._req("POST", "/api/auth/login", {"username": user, "password": password, "remember": False})
-        except Exception as e:
+            self._do(base, "POST", "/api/auth/login", {"username": self._user, "password": self._password, "remember": False})
+            self._logged_in = base
+        except urllib.error.HTTPError as e:
             raise UnifiError(f"Login failed: {e}") from e
+        except Exception as e:
+            if base == self.primary and self.fallback_url:
+                return                                    # primary unreachable: the first request will log in on the fallback
+            raise UnifiError(f"Login failed: {e}") from e
+
+    def _req(self, method: str, path: str, body: dict | None = None):
+        bases = [self.url] + [u for u in (self.primary, self.fallback_url) if u and u != self.url]
+        last: Exception | None = None
+        for base in bases:
+            try:
+                if not self.api_key and self._logged_in != base:
+                    self.csrf = None
+                    self._login(base)
+                res = self._do(base, method, path, body)
+            except urllib.error.HTTPError:
+                raise                                       # the server answered: a second address would say the same
+            except (urllib.error.URLError, OSError) as e:
+                last = e
+                continue
+            except UnifiError as e:
+                last = e
+                continue
+            if base != self.url:
+                log.warning("UniFi: %s is not reachable, using the fallback %s", self.url, base)
+            self.url = base
+            self.using_fallback = bool(self.fallback_url) and base == self.fallback_url
+            return res
+        raise last if last else UnifiError("no UniFi address")
 
     def groups(self) -> list[dict]:
         return self._req("GET", f"/proxy/network/api/s/{self.site}/rest/firewallgroup").get("data", [])
@@ -169,7 +212,8 @@ def make_client(env=None) -> Client:
     if not env.get("UNIFI_URL"):
         raise UnifiError("UNIFI_URL is not set")
     return Client(env["UNIFI_URL"], env.get("UNIFI_USER", ""), env.get("UNIFI_PASS", ""),
-                  env.get("UNIFI_SITE", "default"), env.get("UNIFI_VERIFY_TLS", "true"), env.get("UNIFI_API_KEY", ""))
+                  env.get("UNIFI_SITE", "default"), env.get("UNIFI_VERIFY_TLS", "true"), env.get("UNIFI_API_KEY", ""),
+                  env.get("UNIFI_URL_FALLBACK", "").strip(), env.get("UNIFI_VERIFY_TLS_FALLBACK", "").strip() or None)
 
 
 def main_group(env=None) -> str:
@@ -212,6 +256,8 @@ def sync(cfg: Config, dry_run: bool | None = None, client: Client | None = None)
             log.error("UniFi IPv6: %s", e)
     if not result:
         raise UnifiError("No group configured: set UNIFI_GROUP_DOH (and/or UNIFI_GROUP)")
+    if getattr(client, "using_fallback", False):
+        result["via_fallback"] = True
     return result
 
 
@@ -234,6 +280,7 @@ def record(cfg: Config, mode: str, result: dict | None, error: str | None = None
     """Remember the last run (state/unifi-last.json) for the dashboard. mode: preview | sync | auto."""
     out = {"time": int(time.time()), "mode": mode, "ok": error is None, "error": error,
            "dry_run": bool(result and any(r.get("dry_run") for r in [result] + [result.get(k) or {} for k in ("doh", "v6")])),
+           "via_fallback": bool(result and result.get("via_fallback")),
            "groups": _flat(result) if result else []}
     try:
         cfg.ensure_dirs()

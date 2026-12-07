@@ -48,6 +48,7 @@ Set values in Portainer, not in the YAML file.
 | `MAIL_FROM` | `hostmaster@jaekle.ch` | sender |
 | `MAIL_TO` | `yves@jaekle.ch` | recipient, several separated by commas |
 | `UNIFI_URL` | empty (UniFi off) | e.g. `https://10.0.0.1`. The UniFi sync only runs when this is set |
+| `UNIFI_URL_FALLBACK` | empty | optional second address, used only when `UNIFI_URL` is unreachable. `UNIFI_VERIFY_TLS_FALLBACK` sets its certificate check (empty = same as `UNIFI_VERIFY_TLS`) |
 | `UNIFI_USER` / `UNIFI_PASS` | empty | local UniFi user with minimal rights (required as soon as `UNIFI_URL` is set) |
 | `UNIFI_SITE` | `default` | UniFi site |
 | `UNIFI_GROUP` | `wardwire` (stack file: `-`) | name of the security-IP group; `-` = off |

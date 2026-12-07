@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.0
+- UniFi: optional second address `UNIFI_URL_FALLBACK` (plus `UNIFI_VERIFY_TLS_FALLBACK`, e.g. Traefik name first with a valid certificate, then `https://10.0.0.1` with `false`). It is only used when the first address cannot be reached (connection error or timeout); a 401/403 answer from the console does not switch. Test and status line say "via fallback address". Settable in Settings > Connections > UniFi.
+
 ## 0.11.0
 - UniFi: Settings > Connections > UniFi now has **Preview** (shows what would change, writes nothing) and **Update groups now** (writes). Last result is shown there.
 - UniFi: the DoH server group (`UNIFI_GROUP_DOH`, default `wardwire-doh-ips`) is the main use. The security-IP group is optional (`UNIFI_GROUP=-` switches it off). wardwire only ever changes the groups named in its settings.

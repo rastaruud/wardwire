@@ -218,7 +218,7 @@
     ["Pi-hole 2", "pihole2", [["PIHOLE_2_NAME", "Name"], ["PIHOLE_2_DESC", "Description (e.g. Portainer)"], ["PIHOLE_2_URL", "URL (http://10.0.0.29)"], ["PIHOLE_2_PASSWORD", "App password", true]]],
     ["Virtual IP", "vip", [["PIHOLE_VIP_URL", "URL (http://10.0.0.8)"]]],
     ["Mail alerts", "mail", [["SMTP_HOST", "SMTP host"], ["SMTP_PORT", "Port"], ["MAIL_FROM", "Sender"], ["MAIL_TO", "Recipient(s)"]]],
-    ["UniFi", "unifi", [["UNIFI_URL", "URL"], ["UNIFI_USER", "User"], ["UNIFI_PASS", "Password", true], ["UNIFI_API_KEY", "API key (instead of user and password)", true], ["UNIFI_SITE", "Site (default)"], ["UNIFI_VERIFY_TLS", "Check certificate (false for the UDM's self-signed one)"], ["UNIFI_GROUP_DOH", "DoH server group (e.g. wardwire-doh-ips)"], ["UNIFI_GROUP", "Security IP group (- = off)"], ["UNIFI_GROUP6", "IPv6 group (optional)"], ["UNIFI_AUTO", "Update automatically after every build (true/false)"], ["UNIFI_DRY_RUN", "Dry run for automatic updates (true/false)"]]],
+    ["UniFi", "unifi", [["UNIFI_URL", "URL (e.g. https://10.0.0.1)"], ["UNIFI_URL_FALLBACK", "Fallback URL (optional, used when the first is unreachable)"], ["UNIFI_USER", "User"], ["UNIFI_PASS", "Password", true], ["UNIFI_API_KEY", "API key (instead of user and password)", true], ["UNIFI_SITE", "Site (default)"], ["UNIFI_VERIFY_TLS", "Check certificate (false for the UDM's self-signed one)"], ["UNIFI_VERIFY_TLS_FALLBACK", "Check certificate for the fallback (empty = same)"], ["UNIFI_GROUP_DOH", "DoH server group (e.g. wardwire-doh-ips)"], ["UNIFI_GROUP", "Security IP group (- = off)"], ["UNIFI_GROUP6", "IPv6 group (optional)"], ["UNIFI_AUTO", "Update automatically after every build (true/false)"], ["UNIFI_DRY_RUN", "Dry run for automatic updates (true/false)"]]],
     ["Tokens", null, [["LIST_TOKEN", "List token (lists need ?token=...)", true], ["METRICS_TOKEN", "Metrics token (enables /metrics)", true]]],
     ["Replica sync", null, [["SYNC_TOKEN", "Token others need to copy my settings (primary)", true], ["SYNC_FROM", "Primary URL (set this on the replica)"], ["SYNC_FROM_TOKEN", "Primary's token (replica)", true]]],
     ["Notifications", "webhook", [["NTFY_URL", "ntfy topic URL (e.g. https://ntfy.sh/my-topic)", true], ["NTFY_TOKEN", "ntfy access token (optional)", true], ["TELEGRAM_BOT_TOKEN", "Telegram bot token (from @BotFather)", true], ["TELEGRAM_CHAT_ID", "Telegram chat ID"], ["WEBHOOK_URL", "Webhook URL (JSON POST)", true], ["UPTIME_KUMA_URL", "Uptime Kuma push URL", true]]],
@@ -266,7 +266,7 @@
     const mode = { preview: "preview", sync: "update", auto: "automatic run" }[l.mode] || l.mode;
     if (!l.ok) return `✕ ${when} (${mode}): ${l.error}`;
     const rows = (l.groups || []).map((g) => g.error ? `${g.group}: ${g.error}` : `${g.group}: ${g.entries} entries, +${g.add} / −${g.remove}${g.created ? ", new group" : ""}${g.applied ? ", written" : ""}`);
-    return `✓ ${when} (${mode}${l.dry_run && l.mode !== "preview" ? ", dry run: nothing written" : ""}): ${rows.join(" · ") || "nothing to do"}`;
+    return `✓ ${when} (${mode}${l.via_fallback ? ", via fallback address" : ""}${l.dry_run && l.mode !== "preview" ? ", dry run: nothing written" : ""}): ${rows.join(" · ") || "nothing to do"}`;
   };
   async function loadUnifiStatus() {
     const el = document.querySelector("[data-unifistat]");

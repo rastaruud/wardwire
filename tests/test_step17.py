@@ -1,0 +1,54 @@
+"""0.14.0: ||domain^ entries from adblock sources stay wildcards (Pi-hole then blocks subdomains too)."""
+from wardwire import build
+from wardwire.build import Scored, domain_lines
+from wardwire.parse import parse_domains
+
+
+def S(v, wild=False, status="blocked"):
+    return Scored(v, 1, ["f"], status, wild=wild)
+
+
+def test_parse_marks_wildcards():
+    wild = set()
+    out = parse_domains("||ads.example^\nplain.example\n0.0.0.0 hosts.example\n||x.example^$important\n", wild)
+    assert out == {"ads.example", "plain.example", "hosts.example", "x.example"}
+    assert wild == {"ads.example", "x.example"}
+
+
+def test_wildcard_lines_and_dedup():
+    rows = [S("applovin.com", True), S("ads.applovin.com"), S("a.b.applovin.com", True), S("moloco.example"), S("x.moloco.example", True)]
+    lines = set(domain_lines(rows, set(), True))
+    assert lines == {"||applovin.com^", "moloco.example", "||x.moloco.example^"}   # children of a wildcard are dropped
+
+
+def test_plain_mode_keeps_every_entry():
+    rows = [S("applovin.com", True), S("ads.applovin.com")]
+    assert set(domain_lines(rows, set(), False)) == {"applovin.com", "ads.applovin.com"}
+
+
+def test_allowlisted_subdomain_downgrades_wildcard():
+    rows = [S("cdn.example", True), S("t.cdn.example")]
+    lines = set(domain_lines(rows, {"ok.cdn.example"}, True))
+    assert lines == {"cdn.example", "t.cdn.example"}          # no wildcard: ok.cdn.example must stay reachable
+
+
+def test_non_blocked_rows_are_ignored():
+    rows = [S("a.example", True), S("b.example", True, "allowlisted"), S("c.example", False, "below_min")]
+    assert domain_lines(rows, set(), True) == ["||a.example^"]
+
+
+def test_full_build_writes_wildcards(env, monkeypatch):
+    monkeypatch.setenv("LIST_WILDCARD", "true")
+    from wardwire.config import load_config
+    cfg = load_config(env.cfgdir)
+    build.run_build(cfg, refresh_geo=False)
+    lines = (cfg.public_dir / "domains-ads.txt").read_text().splitlines()[1:]
+    assert any(ln.startswith("||") and ln.endswith("^") for ln in lines), lines[:5]
+    assert all(ln.endswith("^") for ln in lines if ln.startswith("||"))
+
+
+def test_security_panel_understands_wildcards():
+    from wardwire.pihole import Cluster
+    assert Cluster._is_security("a.b.evil.example", set(), {"evil.example"})
+    assert not Cluster._is_security("a.b.evil.example", {"evil.example"}, set())
+    assert Cluster._is_security("evil.example", {"evil.example"}, set())

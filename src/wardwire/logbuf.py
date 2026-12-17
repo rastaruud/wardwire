@@ -14,7 +14,8 @@ from pathlib import Path
 MAX_LINES = 2000
 MAX_FILE = 1_500_000
 _SECRET_KEYS = ("PIHOLE_1_PASSWORD", "PIHOLE_2_PASSWORD", "PIHOLE_PASSWORD", "PIHOLE_VIP_PASSWORD", "UNIFI_PASS", "UNIFI_API_KEY",
-                "LIST_TOKEN", "METRICS_TOKEN", "SYNC_TOKEN", "SYNC_FROM_TOKEN", "WEBHOOK_URL", "UPTIME_KUMA_URL")
+                "LIST_TOKEN", "METRICS_TOKEN", "SYNC_TOKEN", "SYNC_FROM_TOKEN", "WEBHOOK_URL", "UPTIME_KUMA_URL",
+                "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "BACKUP_PASSWORD", "NTFY_TOKEN", "TELEGRAM_BOT_TOKEN")
 _PATTERN = re.compile(r"(?i)\b(token|password|passwd|secret|api[_-]?key|sid)=\S+|bearer\s+[A-Za-z0-9._~+/=-]{8,}")
 
 

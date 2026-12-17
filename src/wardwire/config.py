@@ -43,6 +43,7 @@ class Config:
     web_dir: Path
     interval_hours: float = 6.0
     shrink_guard: float = 0.5
+    wildcard: bool = True       # write ||domain^ for entries from adblock sources (Pi-hole blocks subdomains too)
     guard_min_entries: int = 100
     min_score: dict[str, int] = field(default_factory=dict)
     feeds: list[Feed] = field(default_factory=list)
@@ -147,6 +148,7 @@ def load_config(config_dir: str | os.PathLike | None = None) -> Config:
     cfg.mail_to = [a.strip() for a in (os.environ.get("MAIL_TO") or nt.get("mail_to") or "").split(",") if a.strip()]
 
     cfg.public_url = (os.environ.get("PUBLIC_URL") or "").strip().rstrip("/") or None
+    cfg.wildcard = (os.environ.get("LIST_WILDCARD") or "true").strip().lower() not in ("0", "false", "no", "off")
     cfg.require_mfa = os.environ.get("REQUIRE_MFA", "true").strip().lower() not in ("0", "false", "no", "off")
     rdap = (os.environ.get("RDAP_URL") or cfg.rdap_url or "").strip().rstrip("/")
     cfg.rdap_url = None if rdap in ("", "-", "off") else rdap

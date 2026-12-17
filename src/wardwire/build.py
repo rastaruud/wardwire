@@ -38,6 +38,7 @@ class FeedResult:
     unique: int = 0            # entries that no other feed of the same kind contains
     pending: tuple | None = None   # (data, etag, last_modified) of a fresh download, committed to the cache after the checks
     allow_hits: int = 0
+    wild: set = field(default_factory=set)   # domains that came as ||domain^ (wildcard) from this feed
 
     @property
     def problem(self) -> bool:
@@ -72,7 +73,8 @@ def collect_feed(cfg: Config, feed: Feed, state: dict) -> FeedResult:
         text = fetch.read_cache(cfg, feed)
         if text is None:
             return FeedResult(feed, state="error", detail=detail + " (no cache available)")
-        return FeedResult(feed, parse_feed(text, feed.is_ip), state=state_name, detail=detail)
+        wild: set = set()
+        return FeedResult(feed, parse_feed(text, feed.is_ip, wild), state=state_name, detail=detail, wild=wild)
 
     if dl.error:
         return from_cache("cached", f"Download failed ({dl.error}), using cache")
@@ -80,12 +82,13 @@ def collect_feed(cfg: Config, feed: Feed, state: dict) -> FeedResult:
         res = from_cache("ok", "unchanged")
         return res
     text = dl.data.decode("utf-8", errors="replace")
-    entries = parse_feed(text, feed.is_ip)
+    wild: set = set()
+    entries = parse_feed(text, feed.is_ip, wild)
     if not entries:
         return from_cache("rejected", "Response contained no valid entries, using cache")
     if prev and prev >= cfg.guard_min_entries and len(entries) < prev * (1 - cfg.shrink_guard):
         return from_cache("rejected", f"only {len(entries)} instead of {prev} entries, using cache")
-    res = FeedResult(feed, entries)
+    res = FeedResult(feed, entries, wild=wild)
     res.pending = (dl.data, dl.etag, dl.last_modified)    # written to the cache once the quarantine checks passed
     return res
 
@@ -110,20 +113,24 @@ class Scored:
     feeds: list
     status: str            # blocked | allowlisted | below_min
     note: str = ""
+    wild: bool = False     # at least one feed lists it as ||domain^ (wildcard)
 
 
 def score_domains(cfg: Config, results: list[FeedResult], allow: dict[str, str]) -> dict[str, list[Scored]]:
     weights = {r.feed.name: r.feed.weight for r in results}
     per_cat: dict[str, dict[str, list[str]]] = {}
+    wild_cat: dict[str, set] = {}
     for r in results:
         if r.feed.kind != "domain":
             continue
         idx = per_cat.setdefault(r.feed.category, {})
+        wild_cat.setdefault(r.feed.category, set()).update(r.wild)
         for d in r.entries:
             idx.setdefault(d, []).append(r.feed.name)
     out: dict[str, list[Scored]] = {}
     for cat, idx in per_cat.items():
         min_score = cfg.min_score.get(cat, 1)
+        wild = wild_cat.get(cat, set())
         rows = []
         for d, feeds in idx.items():
             score = sum(weights[f] for f in feeds)
@@ -133,7 +140,7 @@ def score_domains(cfg: Config, results: list[FeedResult], allow: dict[str, str])
             elif score < min_score:
                 rows.append(Scored(d, score, feeds, "below_min"))
             else:
-                rows.append(Scored(d, score, feeds, "blocked"))
+                rows.append(Scored(d, score, feeds, "blocked", wild=d in wild))
         out[cat] = rows
     return out
 
@@ -168,6 +175,33 @@ def score_ips(cfg: Config, results: list[FeedResult], allow_nets: list) -> tuple
 
 
 # --------------------------------------------------------------------------- Publishing
+
+def domain_lines(rows: list[Scored], allow: dict | set, wildcard: bool = True) -> list[str]:
+    """Lines of a domain list. Wildcard entries become ||domain^ (Pi-hole then blocks subdomains too);
+    anything a wildcard parent already covers is dropped. A wildcard that would swallow an allowlisted
+    subdomain is written as a plain (exact) entry instead."""
+    blocked = {s.value: s.wild for s in rows if s.status == "blocked"}
+    if not wildcard:
+        return list(blocked)
+    wilds = {d for d, w in blocked.items() if w}
+    for a in allow:                       # never let a wildcard cover something the allowlist wants to keep
+        p = a
+        while "." in p:
+            p = p[p.index(".") + 1:]
+            if p in wilds:
+                wilds.discard(p)
+    out = []
+    for d in blocked:
+        p, covered = d, False
+        while "." in p:
+            p = p[p.index(".") + 1:]
+            if p in wilds:
+                covered = True
+                break
+        if not covered:
+            out.append(f"||{d}^" if d in wilds else d)
+    return out
+
 
 def _read_entries(path: Path) -> set | None:
     if not path.exists():
@@ -422,7 +456,8 @@ def run_build(cfg: Config, refresh_geo: bool = True, preview: bool = False) -> d
             old = fetch.read_cache(cfg, r.feed) or ""
             q = quarantine.setdefault(r.feed.name, {"since": iso(started)})
             q.update(reason=reason, count=len(r.entries))
-            r.entries, r.state = parse_feed(old, r.feed.is_ip), "quarantined"
+            r.wild = set()
+            r.entries, r.state = parse_feed(old, r.feed.is_ip, r.wild), "quarantined"
             r.detail = f"held back ({reason}); approve it in the Feeds tab to use the new version"
             r.pending = None
         else:
@@ -439,7 +474,7 @@ def run_build(cfg: Config, refresh_geo: bool = True, preview: bool = False) -> d
 
     files: list[dict] = []
     for cat, rows in sorted(domains.items()):
-        blocked = [s.value for s in rows if s.status == "blocked"]
+        blocked = domain_lines(rows, allow_domains, cfg.wildcard)
         files.append(publish(cfg, f"domains-{cat}.txt", blocked, started, f"Domains {cat}", dry=preview))
         files[-1].update(kind="domain", category=cat)
 

@@ -219,6 +219,8 @@
     ["Virtual IP", "vip", [["PIHOLE_VIP_URL", "URL (http://10.0.0.8)"]]],
     ["Mail alerts", "mail", [["SMTP_HOST", "SMTP host"], ["SMTP_PORT", "Port"], ["MAIL_FROM", "Sender"], ["MAIL_TO", "Recipient(s)"]]],
     ["UniFi", "unifi", [["UNIFI_URL", "URL (e.g. https://10.0.0.1)"], ["UNIFI_URL_FALLBACK", "Fallback URL (optional, used when the first is unreachable)"], ["UNIFI_USER", "User"], ["UNIFI_PASS", "Password", true], ["UNIFI_API_KEY", "API key (instead of user and password)", true], ["UNIFI_SITE", "Site (default)"], ["UNIFI_VERIFY_TLS", "Check certificate (false for the UDM's self-signed one)"], ["UNIFI_VERIFY_TLS_FALLBACK", "Check certificate for the fallback (empty = same)"], ["UNIFI_GROUP_DOH", "DoH server group (e.g. wardwire-doh-ips)"], ["UNIFI_GROUP", "Security IP group (- = off)"], ["UNIFI_GROUP6", "IPv6 group (optional)"], ["UNIFI_AUTO", "Update automatically after every build (true/false)"], ["UNIFI_DRY_RUN", "Dry run for automatic updates (true/false)"]]],
+    ["Backup (R2)", "backup", [["R2_ENDPOINT", "Endpoint (https://<account id>.r2.cloudflarestorage.com)"], ["R2_BUCKET", "Bucket"], ["R2_ACCESS_KEY_ID", "Access key ID", true], ["R2_SECRET_ACCESS_KEY", "Secret access key", true], ["BACKUP_PASSWORD", "Backup password (at least 12 characters; without it a backup cannot be opened)", true], ["BACKUP_AUTO", "Back up daily (true/false)"], ["BACKUP_KEEP", "Backups to keep (default 14)"], ["BACKUP_MAX_GB", "Size limit in GB (default and maximum 5)"]]],
+    ["Lists for Pi-hole", null, [["LIST_BASE_URL", "Address Pi-hole and UniFi use to fetch the lists, e.g. http://<docker host IP>:<port> (no Traefik name; this is only shown on the Overview)"]]],
     ["Tokens", null, [["LIST_TOKEN", "List token (lists need ?token=...)", true], ["METRICS_TOKEN", "Metrics token (enables /metrics)", true]]],
     ["Replica sync", null, [["SYNC_TOKEN", "Token others need to copy my settings (primary)", true], ["SYNC_FROM", "Primary URL (set this on the replica)"], ["SYNC_FROM_TOKEN", "Primary's token (replica)", true]]],
     ["Notifications", "webhook", [["NTFY_URL", "ntfy topic URL (e.g. https://ntfy.sh/my-topic)", true], ["NTFY_TOKEN", "ntfy access token (optional)", true], ["TELEGRAM_BOT_TOKEN", "Telegram bot token (from @BotFather)", true], ["TELEGRAM_CHAT_ID", "Telegram chat ID"], ["WEBHOOK_URL", "Webhook URL (JSON POST)", true], ["UPTIME_KUMA_URL", "Uptime Kuma push URL", true]]],
@@ -228,10 +230,10 @@
     let c;
     try { c = await api("/api/connections"); } catch { return; }
     $("conn-form").innerHTML = GROUPS.map(([title, test, fields]) => `<fieldset><legend>${esc(title)}</legend><div class="connrow">${fields.map(([k, label, secret]) =>
-      `<label class="field">${esc(label)}<input type="${secret ? "password" : "text"}" data-conn="${k}" autocomplete="off" spellcheck="false" value="${secret ? "" : esc(c[k].value || "")}" placeholder="${esc(ph(k, secret, c))}">
+      `<label class="field"><span class="lbl">${esc(label)}</span><input type="${secret ? "password" : "text"}" data-conn="${k}" autocomplete="off" spellcheck="false" value="${secret ? "" : esc(c[k].value || "")}" placeholder="${esc(ph(k, secret, c))}">
         <span class="src">${esc(c[k].source === "dashboard" ? "set here" : c[k].source === "environment" ? "from Portainer" : "not set")}${secret && c[k].set ? ` · <a href="#" data-clear="${k}">clear</a>` : ""}</span></label>`).join("")}</div>
-      ${test === "unifi" ? `<div class="small muted" data-unifistat aria-live="polite">Loading status …</div>` : ""}
-      <div class="inline"><button class="btn small" data-save-conn="${esc(title)}" type="button">Save</button>${test ? `<button class="btn ghost small" data-test="${test}" type="button">Test</button>` : ""}${test === "unifi" ? `<button class="btn ghost small" data-unifi="preview" type="button">Preview</button><button class="btn small" data-unifi="sync" type="button">Update groups now</button>` : ""}<button class="btn ghost small connclose" type="button">Close</button><span class="small muted" data-connmsg="${esc(title)}" aria-live="polite"></span></div></fieldset>`).join("");
+      ${test === "unifi" ? `<div class="small muted" data-unifistat aria-live="polite">Loading status …</div>` : ""}${test === "backup" ? `<div class="small muted" data-backupstat aria-live="polite">Loading status …</div>` : ""}
+      <div class="inline"><button class="btn small" data-save-conn="${esc(title)}" type="button">Save</button>${test ? `<button class="btn ghost small" data-test="${test}" type="button">Test</button>` : ""}${test === "unifi" ? `<button class="btn ghost small" data-unifi="preview" type="button">Preview</button><button class="btn small" data-unifi="sync" type="button">Update groups now</button>` : ""}${test === "backup" ? `<button class="btn small" data-backup="run" type="button">Back up now</button><button class="btn ghost small" data-backup="verify" type="button">Check newest backup</button>` : ""}<button class="btn ghost small connclose" type="button">Close</button><span class="small muted" data-connmsg="${esc(title)}" aria-live="polite"></span></div></fieldset>`).join("");
     let nodes = [];
     try { nodes = (await api("/api/pihole")).nodes || []; } catch {}
     const norm = (u) => String(u || "").replace(/\/+$/, "");
@@ -246,7 +248,7 @@
       return `<button type="button" class="ctile" data-conn-open="${i}"><b>${esc(head)}</b><span class="small muted">${esc(head === title ? "" : title)}</span>${st}</button>`;
     }).join("");
     if (openConn != null) setConnOpen(openConn);
-    loadUnifiStatus();
+    loadUnifiStatus(); loadBackupStatus();
   }
   let openConn = null;
   function setConnOpen(i) {
@@ -276,6 +278,32 @@
       el.textContent = `Automatic: ${u.auto ? "on" + (u.dry_run ? " (dry run)" : "") : "off (buttons only)"} · Groups: ${u.groups.join(", ") || "none set"} · Last: ${unifiText(u.last)}`;
     } catch { el.textContent = ""; }
   }
+  const mb = (n) => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n / 1048576).toFixed(1) + " MB";
+  const backupLast = (l) => !l ? "No backup yet." : l.ok ? `✓ ${new Date(l.time * 1000).toLocaleString()} (${l.mode}): ${mb(l.size)}, ${l.count} kept` : `✕ ${new Date(l.time * 1000).toLocaleString()} (${l.mode}): ${l.error}`;
+  async function loadBackupStatus(extra) {
+    const el = document.querySelector("[data-backupstat]");
+    if (!el) return;
+    try {
+      const u = await api("/api/backup");
+      const head = `Daily: ${u.auto ? "on" : "off"} · Keep ${u.keep} · Limit ${u.max_gb} GB${u.total_bytes != null ? " · Used " + mb(u.total_bytes) : ""} · Password: ${u.password_set ? "set" : "NOT SET"}`;
+      const items = (u.items || []).slice(0, 14).map((i) => `<li><a href="/api/backup/download?key=${encodeURIComponent(i.key)}">${esc(i.key.split("/").pop())}</a> ${mb(i.size)}</li>`).join("");
+      el.innerHTML = `${esc(head)}<br>Last: ${esc(backupLast(u.last))}${u.error ? `<br><span class="crit">${esc(u.error)}</span>` : ""}${extra ? `<br>${esc(extra)}` : ""}${items ? `<ul class="small">${items}</ul>` : ""}`;
+    } catch { el.textContent = ""; }
+  }
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-backup]");
+    if (!b) return;
+    const fs = b.closest("fieldset"), m = fs.querySelector("[data-connmsg]");
+    const say = (x, c) => { m.textContent = x; m.className = "small " + (c || "muted"); };
+    say(b.dataset.backup === "run" ? "Backing up …" : "Downloading and checking …");
+    try {
+      const r = await api("/api/backup/" + b.dataset.backup, {});
+      if (!r.ok) { say("✕ " + r.error, "crit"); loadBackupStatus(); return; }
+      if (b.dataset.backup === "run") say("✓ Backup uploaded (" + mb(r.result.size) + ")", "ok");
+      else say(`✓ Opens correctly: ${r.result.files.length} files, ${r.result.users ?? "?"} users, wardwire ${r.result.wardwire}, created ${r.result.created}`, "ok");
+      loadBackupStatus();
+    } catch (er) { if (er.message !== "auth") say(er.message, "crit"); }
+  });
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-unifi]");
     if (!b) return;

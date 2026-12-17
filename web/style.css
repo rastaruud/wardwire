@@ -255,6 +255,8 @@ select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
 .connform legend { padding: 0 6px; font-weight: 600; font-size: 13px; }
 .connrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 12px; }
 .connrow .field input { width: 100%; }
+/* label, input and source line of every field sit on shared rows, so inputs line up even when a label wraps to 2-3 lines */
+.connrow .field { grid-template-rows: subgrid; grid-row: span 3; gap: 4px; margin-bottom: 8px; align-content: start; }
 .src { font-size: 11px; color: var(--ink2); }
 .nohit { color: var(--warn); }
 

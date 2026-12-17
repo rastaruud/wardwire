@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.14.0
+- **Wildcards stay wildcards.** Entries that come from adblock sources as `||domain^` (HaGeZi, OISD, ...) are now written as `||domain^` in `domains-*.txt`. Pi-hole blocks these with all their subdomains, exactly like the original lists did. Before, wardwire wrote plain domains, so subdomains such as `x7.eu.adnetwork.com` were no longer blocked and ads came back (e.g. in mobile games). Entries from hosts files and plain domain lists stay exact.
+- A wildcard entry makes the exact entries below it unnecessary, they are left out (smaller lists). A wildcard is written as a plain entry instead when an allowlisted subdomain would otherwise be blocked by it.
+- `LIST_WILDCARD=false` returns to the old plain output (for tools other than Pi-hole). Default: on.
+- Overview "Security" panel understands the new notation.
+
+## 0.13.1
+- Overview > Delivery shows the list addresses with the address you set in *Settings > Connections > Lists for Pi-hole* (`LIST_BASE_URL`, e.g. the direct http address of the container). Without it the addresses are derived from the page address (often the https proxy name, which Pi-hole should not use) and a hint says so.
+- `/lists` (without a file name) now returns the list of available files instead of "Authentication required".
+
+## 0.13.0
+- **Encrypted backup to Cloudflare R2** (or any S3-compatible bucket): Settings > Connections > Backup (R2). Saves the login database (users, passkeys), the dashboard settings and the audit log, encrypted with your own password (AES-256-GCM, key from scrypt). Buttons *Back up now* and *Check newest backup* (downloads, decrypts and verifies the newest one, applies nothing), download of each backup file, optional daily automatic backup (`BACKUP_AUTO`).
+- Keeps the newest `BACKUP_KEEP` backups (default 14). **Hard size limit for the whole bucket** (`BACKUP_MAX_GB`, default and maximum 5 GB): checked before every upload; the oldest backups are removed to make room, and the upload is refused rather than going over. R2 itself has no spending cap, so this is enforced here.
+- Restore is a command line action: `docker exec -it wardwire python -m wardwire restore latest` (or a key, or a downloaded `.wwbk` file) stages the files; the next start applies them and keeps the previous ones in `state/pre-restore-*`.
+- A failed automatic backup is reported through webhook, ntfy and Telegram (once a day).
+- UniFi settings form: fields line up again.
+- `portainer-stack.yml` no longer pre-fills your own services: SMTP host/port and the mail sender/recipient are empty (set them in Settings > Connections or in Portainer). New variables are added empty.
+- `portainer-stack.yml` no longer pre-fills your own services: SMTP host/port and the mail sender/recipient are empty (set them in Settings > Connections or in Portainer). New variables are added empty.
+
 ## 0.12.0
 - UniFi: optional second address `UNIFI_URL_FALLBACK` (plus `UNIFI_VERIFY_TLS_FALLBACK`, e.g. Traefik name first with a valid certificate, then `https://10.0.0.1` with `false`). It is only used when the first address cannot be reached (connection error or timeout); a 401/403 answer from the console does not switch. Test and status line say "via fallback address". Settable in Settings > Connections > UniFi.
 

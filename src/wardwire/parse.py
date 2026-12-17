@@ -30,8 +30,11 @@ def clean_domain(token: str) -> str | None:
     return None
 
 
-def parse_domains(text: str) -> set[str]:
-    """Detect per line: hosts entry, ||domain^ (adblock) or bare domain."""
+def parse_domains(text: str, wild: set | None = None) -> set[str]:
+    """Detect per line: hosts entry, ||domain^ (adblock) or bare domain.
+
+    ||domain^ lines are wildcards (the domain and all subdomains); if `wild` is given, those domains are added to it.
+    """
     out: set[str] = set()
     for line in text.splitlines():
         line = line.strip()
@@ -49,6 +52,8 @@ def parse_domains(text: str) -> set[str]:
             d = clean_domain(m.group(1))
             if d:
                 out.add(d)
+                if wild is not None:
+                    wild.add(d)
             continue
         line = line.split("#", 1)[0].strip()
         parts = line.split()
@@ -96,5 +101,5 @@ def parse_ips(text: str) -> set[str]:
     return out
 
 
-def parse_feed(text: str, is_ip: bool) -> set[str]:
-    return parse_ips(text) if is_ip else parse_domains(text)
+def parse_feed(text: str, is_ip: bool, wild: set | None = None) -> set[str]:
+    return parse_ips(text) if is_ip else parse_domains(text, wild)

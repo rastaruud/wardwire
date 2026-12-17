@@ -112,6 +112,8 @@ class App:
             except ValueError:
                 pass
         data["fetches"] = fetches
+        data["list_base"] = os.environ.get("LIST_BASE_URL", "").strip().rstrip("/")
+        data["lists_token"] = bool(self.list_token)
         return json.dumps(data, separators=(",", ":")).encode()
 
     def metrics_text(self) -> str:
@@ -291,6 +293,11 @@ def make_handler(app: App):
                 if not self._token_ok(tok, url):
                     return self._send(401, b"token required", "text/plain")
                 return self._json(200, settingsmod.export_json(cfg))
+            if path in ("/lists", "/lists/"):                   # index: names only (the same ones the dashboard shows)
+                if app.list_token and not self._token_ok(app.list_token, url):
+                    return self._send(401, b"token required", "text/plain")
+                files = sorted(f.name for f in cfg.public_dir.iterdir() if f.is_file() and LIST_RE.match(f.name))
+                return self._json(200, {"files": files, "example": "/lists/" + (files[0] if files else "domains-ads.txt")})
             if path.startswith("/lists/"):
                 if app.list_token and not self._token_ok(app.list_token, url):
                     return self._send(401, b"token required", "text/plain")
@@ -335,9 +342,26 @@ def make_handler(app: App):
         def _api_get(self, path: str, url) -> bool:
             s = self._session()
             q = parse_qs(url.query)
-            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export", "/api/unifi")
+            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export", "/api/unifi", "/api/backup")
             if path in admin_only and s.get("role") != "admin":
                 self._json(403, {"error": "Admin role required"})
+                return True
+            if path == "/api/backup/download":
+                if s.get("role") != "admin":
+                    self._json(403, {"error": "Admin role required"})
+                    return True
+                from . import backup as backupmod
+                key = (q.get("key") or [""])[0]
+                if not key.startswith(backupmod.PREFIX) or ".." in key:
+                    self._json(400, {"error": "Not a wardwire backup key"})
+                    return True
+                try:
+                    blob = backupmod.R2.from_env().get(key)
+                except backupmod.BackupError as e:
+                    self._json(502, {"error": str(e)})
+                    return True
+                app.audit.log("backup-download", s["username"], self.client_address[0], key)
+                self._send(200, blob, "application/octet-stream", {"Content-Disposition": f'attachment; filename="{key.rsplit("/", 1)[-1]}"', "Cache-Control": "no-store"})
                 return True
             if path == "/api/users":
                 self._json(200, {"users": auth.users(), "me": s["user_id"]})
@@ -367,6 +391,8 @@ def make_handler(app: App):
                 self._json(200, app.pihole.extra(force=bool(q.get("refresh"))) if app.pihole.enabled else {"history": {}, "feed_hits": {}, "sample_domains": 0})
             elif path == "/api/pihole/gravity":
                 self._json(200, dict(app.pihole.gravity_state))
+            elif path == "/api/backup":
+                self._json(200, self._backup_view())
             elif path == "/api/unifi":
                 from . import unifi as unifimod
                 env = os.environ
@@ -574,6 +600,16 @@ def make_handler(app: App):
                         return self._json(200, {"ok": False, "error": str(getattr(e, "reason", e))[:300]})
                     app.audit.log("unifi-" + mode, user, ip, ", ".join(f"{g.get('group')}: +{g.get('add')}/-{g.get('remove')}" for g in res["groups"] if "error" not in g)[:300])
                     return self._json(200, {"ok": True, "result": res})
+                if path in ("/api/backup/run", "/api/backup/verify"):
+                    from . import backup as backupmod
+                    what = path.rsplit("/", 1)[-1]
+                    try:
+                        res = backupmod.run_backup(cfg, "manual") if what == "run" else backupmod.verify(cfg, str(b.get("key") or "") or None)
+                    except Exception as e:                       # a button must show the reason, not crash
+                        app.audit.log("backup-" + what, user, ip, str(e)[:200], ok=False)
+                        return self._json(200, {"ok": False, "error": str(getattr(e, "reason", e))[:300]})
+                    app.audit.log("backup-" + what, user, ip, str(res.get("key", ""))[:200])
+                    return self._json(200, {"ok": True, "result": res, **self._backup_view()})
                 if path == "/api/connections/test":
                     return self._json(200, self._conn_test(str(b.get("what", ""))))
                 if path == "/api/pihole/blocking":
@@ -719,6 +755,12 @@ def make_handler(app: App):
                         note = " No group is configured yet (set the DoH group)."
                     via = f" Reached via the fallback address ({c.url})." if c.using_fallback else ""
                     return {"ok": True, "message": f"connected, {len(names)} firewall groups found." + via + note}
+                if what == "backup":
+                    from . import backup as backupmod
+                    u = backupmod.usage(backupmod.R2.from_env())
+                    st = backupmod.settings()
+                    pw = "" if st["password"] else " Backup password is NOT set yet."
+                    return {"ok": True, "message": f"connected, {len(u['backups'])} backups, {u['total_bytes'] / 1024 ** 2:.1f} MB of {st['max_bytes'] / 1024 ** 3:.1f} GB used." + pw}
                 if what == "webhook":
                     env = os.environ
                     res = []
@@ -737,6 +779,20 @@ def make_handler(app: App):
                 log.exception("connection test failed: %s", what)
                 return {"ok": False, "error": str(getattr(e, "reason", e))[:200]}
             return {"ok": False, "error": "unknown test"}
+
+        def _backup_view(self) -> dict:
+            from . import backup as backupmod
+            st = backupmod.settings()
+            out = {"configured": backupmod.configured(), "password_set": bool(st["password"]), "auto": st["auto"], "keep": st["keep"],
+                   "max_gb": round(st["max_bytes"] / 1024 ** 3, 2), "last": backupmod.last(cfg), "items": [], "total_bytes": None, "error": None}
+            if out["configured"]:
+                try:
+                    u = backupmod.usage(backupmod.R2.from_env())
+                    out["items"] = list(reversed(u["backups"]))
+                    out["total_bytes"] = u["total_bytes"]
+                except Exception as e:                           # noqa: BLE001 - show it, do not fail the whole page
+                    out["error"] = str(e)[:200]
+            return out
 
         def _dnstest(self, name: str) -> dict:
             name = name.strip().lower().rstrip(".")

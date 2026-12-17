@@ -2,7 +2,7 @@
 # GitHub Actions builds the image on every push to ghcr.io (see README).
 #
 # Everything adjustable is set in Portainer under "Environment variables" (stack page), not in this file.
-# Without a single variable the stack runs with the defaults after the ":-".
+# No addresses, ports or names are pre-filled for your own services: enter them in the dashboard (Settings > Connections) or here.
 # Variables you can set: GHCR_OWNER, WEB_PORT, TZ, LOG_LEVEL, PUBLIC_URL, REQUIRE_MFA, RDAP_URL, UPDATE_CHECK,
 #                        SMTP_HOST, SMTP_PORT, MAIL_FROM, MAIL_TO,
 #                        UNIFI_URL, UNIFI_USER, UNIFI_PASS, UNIFI_SITE, UNIFI_GROUP,
@@ -13,7 +13,7 @@ services:
     container_name: wardwire
     restart: unless-stopped
     ports:
-      - "${WEB_PORT:-8078}:8080"      # published port; 8077 is taken by quaywatch on your host
+      - "${WEB_PORT:-8078}:8080"      # published port
     volumes:
       - wardwire-data:/data           # lists, cache, lookup DB and the login database (auth.db)
       # Own feeds/allowlist (optional): create a folder on docker01 and copy the two files into it (see README)
@@ -22,7 +22,7 @@ services:
       TZ: ${TZ:-Europe/Berlin}        # affects log time stamps only; everything else runs in UTC, the dashboard uses the browser time zone
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # Dashboard login. Passkeys need HTTPS: put the dashboard behind a TLS reverse proxy and enter its address here
-      # (e.g. https://wardwire.jaekle.ch). Passkeys are bound to this host name, so choose it once and keep it.
+      # (e.g. https://wardwire.example.com). Passkeys are bound to this host name, so choose it once and keep it.
       PUBLIC_URL: ${PUBLIC_URL:-}
       REQUIRE_MFA: ${REQUIRE_MFA:-true}   # true = a second factor (authenticator app or passkey) is mandatory
       # Registration data (registrar, dates) for the look-up comes from RDAP. Set to - to keep all queries inside the LAN.
@@ -46,10 +46,10 @@ services:
       UNIFI_GROUP6: ${UNIFI_GROUP6:-}        # optional IPv6 group (type ipv6-address-group)
       UPDATE_CHECK: ${UPDATE_CHECK:-true}  # footer: ask GitHub whether a newer version exists (false = never contact GitHub)
       # Mail on feed problems (SMTP without login); set SMTP_HOST to - to turn it off
-      SMTP_HOST: ${SMTP_HOST:-10.0.0.104}
-      SMTP_PORT: ${SMTP_PORT:-25}
-      MAIL_FROM: ${MAIL_FROM:-hostmaster@jaekle.ch}
-      MAIL_TO: ${MAIL_TO:-yves@jaekle.ch}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_TO: ${MAIL_TO:-}
       # UniFi sync; empty UNIFI_URL = off. The default is a dry run (see README)
       UNIFI_URL: ${UNIFI_URL:-}
       UNIFI_USER: ${UNIFI_USER:-}
@@ -60,6 +60,17 @@ services:
       UNIFI_API_KEY: ${UNIFI_API_KEY:-}               # instead of user and password
       UNIFI_URL_FALLBACK: ${UNIFI_URL_FALLBACK:-}      # optional second address (e.g. https://10.0.0.1 when UNIFI_URL is the Traefik name)
       UNIFI_VERIFY_TLS_FALLBACK: ${UNIFI_VERIFY_TLS_FALLBACK:-}
+      LIST_WILDCARD: ${LIST_WILDCARD:-}              # empty = on; false = plain domains only (no ||domain^ wildcards)
+      LIST_BASE_URL: ${LIST_BASE_URL:-}              # address Pi-hole fetches the lists from (shown on the Overview); empty = derived from the page
+      # Backup to an S3-compatible bucket (Cloudflare R2). Everything empty = off; enter the values in the dashboard or here
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+      BACKUP_AUTO: ${BACKUP_AUTO:-}
+      BACKUP_KEEP: ${BACKUP_KEEP:-}
+      BACKUP_MAX_GB: ${BACKUP_MAX_GB:-}
       UNIFI_AUTO: ${UNIFI_AUTO:-false}                # true = update the groups after every build; false = buttons only
       UNIFI_DRY_RUN: ${UNIFI_DRY_RUN:-true}
       UNIFI_VERIFY_TLS: ${UNIFI_VERIFY_TLS:-true}   # UniFi usually has a self-signed certificate: false or a path to a CA file

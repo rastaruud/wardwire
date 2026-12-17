@@ -258,11 +258,31 @@ class Cluster:
     def enabled(self) -> bool:
         return bool(self.nodes)
 
-    def _security_domains(self, limit: int = 15) -> set[str]:
+    def _security_domains(self, limit: int = 15) -> tuple[set[str], set[str]]:
+        """(exact domains, wildcard domains) of domains-security.txt; wildcards are written as ||domain^."""
         p = self.public_dir / "domains-security.txt"
+        exact: set[str] = set()
+        wild: set[str] = set()
         if not p.exists():
-            return set()
-        return {ln for ln in p.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")}
+            return exact, wild
+        for ln in p.read_text(encoding="utf-8").splitlines():
+            if not ln or ln.startswith("#"):
+                continue
+            if ln.startswith("||") and ln.endswith("^"):
+                wild.add(ln[2:-1])
+            else:
+                exact.add(ln)
+        return exact, wild
+
+    @staticmethod
+    def _is_security(d: str, exact: set, wild: set) -> bool:
+        if d in exact or d in wild:
+            return True
+        while "." in d:
+            d = d[d.index(".") + 1:]
+            if d in wild:
+                return True
+        return False
 
     # ---- actions
     def node(self, name: str) -> Node:
@@ -535,13 +555,13 @@ class Cluster:
                 "in_sync": la == lb and abs(a["gravity"] - b["gravity"]) <= max(50, int(0.01 * max(a["gravity"], b["gravity"], 1)))}
 
     def _security(self, nodes: list[dict]) -> dict:
-        sec = self._security_domains()
-        if not sec:
+        exact, wild = self._security_domains()
+        if not exact and not wild:
             return {"available": False, "clients": [], "domains": []}
         dom_count: Counter = Counter()
         for n in nodes:
             for d in n.get("top_domains", []):
-                if d["domain"] in sec:
+                if self._is_security(d["domain"], exact, wild):
                     dom_count[d["domain"]] += d["count"]
         top = [d for d, _ in dom_count.most_common(8)]
         clients: Counter = Counter()

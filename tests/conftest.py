@@ -49,6 +49,7 @@ def _no_proxy(monkeypatch):
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     """Fixture feeds served by a local HTTP server + matching config."""
+    monkeypatch.setenv("LIST_WILDCARD", "false")      # the older tests expect plain domains; wildcard output is tested in test_step17
     root = tmp_path / "feeds"
     root.mkdir()
     big = "\n".join(f"||ad{i}.tracker.example^" for i in range(300))

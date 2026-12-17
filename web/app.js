@@ -239,8 +239,11 @@
 
   function renderDelivery() {
     const clients = D.clients || {}, fetches = D.fetches || {};
-    $("delivery").innerHTML = D.files.map((f) => {
-      const url = `${location.origin}/lists/${f.file}`;
+    const base = D.list_base || location.origin;
+    const hint = D.list_base ? "" : `<div class="small warn"><b aria-hidden="true">!</b> These addresses are derived from the address of this page (${esc(location.origin)}). Pi-hole should use the direct http address of the container: set it under Settings > Connections > Lists for Pi-hole.</div>`;
+    const tok = D.lists_token ? `<div class="small muted">A list token is set: append <code>?token=…</code> to each address.</div>` : "";
+    $("delivery").innerHTML = hint + tok + D.files.map((f) => {
+      const url = `${base}/lists/${f.file}`;
       const fe = Object.entries(fetches[f.file] || {}).map(([ip, v]) =>
         `<div>${esc(clients[ip] || ip)}: ${esc(ago(v.last))} <span class="muted">(${v.status === 304 ? "unchanged" : "downloaded"})</span></div>`).join("");
       const flag = f.held ? `<span class="warn"><b aria-hidden="true">!</b> held</span>` : f.changed ? `<span class="ok"><b aria-hidden="true">✓</b> updated</span>` : `<span class="muted">unchanged</span>`;

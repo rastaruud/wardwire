@@ -12,10 +12,11 @@ import threading
 
 from .config import Config
 
-SECRETS = {"SYNC_TOKEN", "SYNC_FROM_TOKEN", "PIHOLE_1_PASSWORD", "PIHOLE_2_PASSWORD", "UNIFI_PASS", "UNIFI_API_KEY", "LIST_TOKEN", "METRICS_TOKEN", "WEBHOOK_URL", "UPTIME_KUMA_URL", "NTFY_URL", "NTFY_TOKEN", "TELEGRAM_BOT_TOKEN"}
-URLS = {"SYNC_FROM", "PIHOLE_1_URL", "PIHOLE_2_URL", "PIHOLE_VIP_URL", "UNIFI_URL", "UNIFI_URL_FALLBACK", "WEBHOOK_URL", "UPTIME_KUMA_URL", "NTFY_URL"}
+SECRETS = {"SYNC_TOKEN", "SYNC_FROM_TOKEN", "PIHOLE_1_PASSWORD", "PIHOLE_2_PASSWORD", "UNIFI_PASS", "UNIFI_API_KEY", "LIST_TOKEN", "METRICS_TOKEN", "WEBHOOK_URL", "UPTIME_KUMA_URL", "NTFY_URL", "NTFY_TOKEN", "TELEGRAM_BOT_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "BACKUP_PASSWORD"}
+URLS = {"SYNC_FROM", "PIHOLE_1_URL", "PIHOLE_2_URL", "PIHOLE_VIP_URL", "UNIFI_URL", "UNIFI_URL_FALLBACK", "WEBHOOK_URL", "UPTIME_KUMA_URL", "NTFY_URL", "R2_ENDPOINT", "LIST_BASE_URL"}
 PLAIN = {"TELEGRAM_CHAT_ID", "PIHOLE_1_DESC", "PIHOLE_2_DESC", "PIHOLE_1_NAME", "PIHOLE_2_NAME", "SMTP_HOST", "SMTP_PORT", "MAIL_FROM", "MAIL_TO", "UNIFI_USER", "UNIFI_SITE",
-         "UNIFI_GROUP", "UNIFI_GROUP6", "UNIFI_GROUP_DOH", "UNIFI_DRY_RUN", "UNIFI_AUTO", "UNIFI_VERIFY_TLS", "UNIFI_VERIFY_TLS_FALLBACK"}
+         "UNIFI_GROUP", "UNIFI_GROUP6", "UNIFI_GROUP_DOH", "UNIFI_DRY_RUN", "UNIFI_AUTO", "UNIFI_VERIFY_TLS", "UNIFI_VERIFY_TLS_FALLBACK",
+         "R2_BUCKET", "BACKUP_AUTO", "BACKUP_KEEP", "BACKUP_MAX_GB"}
 KEYS = SECRETS | URLS | PLAIN
 NAME_RE = re.compile(r"^[A-Za-z0-9 ._-]{1,30}$")
 _lock = threading.Lock()
@@ -69,7 +70,20 @@ def _check(key: str, val: str) -> str:
         raise ConnectionsError(f"{key}: 1-30 chars (letters, digits, space . _ -)")
     elif key in ("PIHOLE_1_DESC", "PIHOLE_2_DESC") and not re.match(r"^[^\x00-\x1f<>]{1,40}$", val):
         raise ConnectionsError(f"{key}: 1-40 characters, no < or >")
-    elif key in ("UNIFI_DRY_RUN", "UNIFI_AUTO") and val.lower() not in ("true", "false"):
+    elif key == "BACKUP_PASSWORD" and len(val) < 12:
+        raise ConnectionsError("BACKUP_PASSWORD: at least 12 characters")
+    elif key == "BACKUP_KEEP" and not (val.isdigit() and 1 <= int(val) <= 60):
+        raise ConnectionsError("BACKUP_KEEP: a number from 1 to 60")
+    elif key == "BACKUP_MAX_GB":
+        try:
+            ok = 0 < float(val) <= 5
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ConnectionsError("BACKUP_MAX_GB: a number above 0 and at most 5")
+    elif key == "R2_BUCKET" and not re.match(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", val):
+        raise ConnectionsError("R2_BUCKET: 3-63 characters, lower case letters, digits, - and .")
+    elif key in ("UNIFI_DRY_RUN", "UNIFI_AUTO", "BACKUP_AUTO") and val.lower() not in ("true", "false"):
         raise ConnectionsError(f"{key}: true or false")
     elif key in ("UNIFI_VERIFY_TLS", "UNIFI_VERIFY_TLS_FALLBACK") and val.lower() not in ("true", "false") and not val.startswith("/"):
         raise ConnectionsError(f"{key}: true, false or the path to a CA file")

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 import logging
 import os
 import signal
@@ -10,7 +11,7 @@ import threading
 
 from . import build as buildmod
 from . import connections, control
-from . import fetch, sync, unifi
+from . import backup, fetch, sync, unifi
 from .config import ConfigError, load_config
 from .parse import parse_feed
 
@@ -40,6 +41,12 @@ def cmd_run(cfg) -> int:
                     unifi.run(cfg, "auto")
                 except Exception as e:
                     log.error("UniFi sync failed: %s", e)
+            if backup.auto_due(cfg):
+                try:
+                    backup.run_backup(cfg, "auto")
+                except Exception as e:
+                    log.error("Automatic backup failed: %s", e)
+                    backup.alert_failure(cfg, str(e))
         except Exception:
             log.exception("Build failed, will retry after the interval")
         control.wait(stop, cfg.interval_hours * 3600)
@@ -95,12 +102,41 @@ def cmd_check(cfg) -> int:
     return 1 if bad else 0
 
 
+def cmd_backup(cfg) -> int:
+    try:
+        r = backup.run_backup(cfg, "cli")
+    except backup.BackupError as e:
+        print(f"Backup: {e}", file=sys.stderr)
+        return 1
+    print(f"Backup uploaded: {r['key']} ({r['size'] // 1024} KB), {r['count']} kept")
+    return 0
+
+
+def cmd_restore(cfg, source: str) -> int:
+    """Stage a restore. It is applied at the next start of the container (the old files are kept in state/pre-restore-*)."""
+    import getpass
+    pw = os.environ.get("BACKUP_PASSWORD") or getpass.getpass("Backup password: ")
+    os.environ["BACKUP_PASSWORD"] = pw
+    try:
+        if source not in ("latest",) and Path(source).is_file():
+            files = backup.read_archive(backup.decrypt(Path(source).read_bytes(), pw))
+            key = source
+        else:
+            key, files = backup.fetch_plain(cfg, None if source == "latest" else source)
+        d = backup.stage_restore(cfg, files)
+    except backup.BackupError as e:
+        print(f"Restore: {e}", file=sys.stderr)
+        return 1
+    print(f"Staged {len(files) - 1} files from {key} in {d}.\nRestart the container now (docker restart wardwire): they are applied at start; the current files are kept in state/pre-restore-*.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="wardwire")
-    p.add_argument("command", choices=["all", "run", "build", "serve", "check", "unifi", "passwd"],
+    p.add_argument("command", choices=["all", "run", "build", "serve", "check", "unifi", "passwd", "backup", "restore"],
                    help="all = builder + web in one process (default in the Docker image); passwd = create a user / set a password")
     p.add_argument("--config", help="folder with feeds.yaml (default: $WARDWIRE_CONFIG or /config)")
-    p.add_argument("user", nargs="?", help="passwd: user name")
+    p.add_argument("user", nargs="?", help="passwd: user name; restore: latest | a key from the bucket | path of a downloaded .wwbk file")
     p.add_argument("--reset-mfa", action="store_true", help="passwd: also remove the authenticator app and all passkeys")
     p.add_argument("--apply", action="store_true", help="unifi: really write (default is a dry run)")
     p.add_argument("--no-geo", action="store_true", help="build: do not update the geo databases")
@@ -112,6 +148,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Configuration error: {e}", file=sys.stderr)
         return 2
     cfg.ensure_dirs()
+    if backup.apply_pending(cfg):
+        print("A staged restore was applied; the previous files are in state/pre-restore-*", file=sys.stderr)
     from . import logbuf
     logbuf.install(cfg.state_dir)
     connections.apply(cfg)
@@ -126,6 +164,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.command == "check":
         return cmd_check(cfg)
+    if a.command == "backup":
+        return cmd_backup(cfg)
+    if a.command == "restore":
+        return cmd_restore(cfg, a.user or "latest")
     if a.command == "unifi":
         try:
             r = unifi.sync(cfg, dry_run=not a.apply)

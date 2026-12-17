@@ -39,14 +39,14 @@ Set values in Portainer, not in the YAML file.
 | `WEB_PORT` | `8078` | port on docker01 for dashboard and lists |
 | `TZ` | `Europe/Berlin` | time zone of the log time stamps. Everything else is UTC, the dashboard uses the browser time zone |
 | `LOG_LEVEL` | `INFO` | `DEBUG` for more detail |
-| `PUBLIC_URL` | empty | HTTPS address of the dashboard, e.g. `https://wardwire.jaekle.ch`. Needed for passkeys behind a reverse proxy (see "Login") |
+| `PUBLIC_URL` | empty | HTTPS address of the dashboard, e.g. `https://wardwire.example.com`. Needed for passkeys behind a reverse proxy (see "Login") |
 | `REQUIRE_MFA` | `true` | `true` = a second factor (authenticator app or passkey) is mandatory |
 | `UPDATE_CHECK` | `true` | footer shows the version and whether GitHub has a newer one (reads `VERSION` on `main`; `false` = never contact GitHub) |
 | `RDAP_URL` | `https://rdap.org` | source of registrar data for the look-up; `-` = off (see "Look-up") |
-| `SMTP_HOST` | `10.0.0.104` | mail server for feed-problem alerts (no login, no TLS); `-` = off |
+| `SMTP_HOST` | empty (mail off) | mail server for feed-problem alerts (no login, no TLS); `-` = off |
 | `SMTP_PORT` | `25` | port of the mail server |
-| `MAIL_FROM` | `hostmaster@jaekle.ch` | sender |
-| `MAIL_TO` | `yves@jaekle.ch` | recipient, several separated by commas |
+| `MAIL_FROM` | empty | sender |
+| `MAIL_TO` | empty | recipient, several separated by commas |
 | `UNIFI_URL` | empty (UniFi off) | e.g. `https://10.0.0.1`. The UniFi sync only runs when this is set |
 | `UNIFI_URL_FALLBACK` | empty | optional second address, used only when `UNIFI_URL` is unreachable. `UNIFI_VERIFY_TLS_FALLBACK` sets its certificate check (empty = same as `UNIFI_VERIFY_TLS`) |
 | `UNIFI_USER` / `UNIFI_PASS` | empty | local UniFi user with minimal rights (required as soon as `UNIFI_URL` is set) |
@@ -102,9 +102,9 @@ before the new image has finished building. Set `UPDATE_CHECK=false` to disable 
 Browsers only offer passkeys on `https://` pages (or `localhost`), and a passkey is bound to the host name, not to an IP address.
 So on `http://docker01:8078` the passkey buttons stay hidden and the account page tells you why. Setup:
 
-1. Publish wardwire through a TLS reverse proxy you already run (Traefik, Caddy, Nginx Proxy Manager, ...) under a host name, e.g. `https://wardwire.jaekle.ch`.
+1. Publish wardwire through a TLS reverse proxy you already run (Traefik, Caddy, Nginx Proxy Manager, ...) under a host name, e.g. `https://wardwire.example.com`.
    The proxy should pass the `Host` header and ideally `X-Forwarded-Proto: https`.
-2. Set `PUBLIC_URL=https://wardwire.jaekle.ch` in Portainer. **Choose it once and keep it:** passkeys registered for a host name stop working if it changes.
+2. Set `PUBLIC_URL=https://wardwire.example.com` in Portainer. **Choose it once and keep it:** passkeys registered for a host name stop working if it changes.
 3. Pi-hole keeps using the plain `http://<docker01-IP>:8078/lists/...` addresses; they do not need the proxy.
 
 Without `PUBLIC_URL`, wardwire derives the address from the request headers, which also works but is less strict.
@@ -221,6 +221,9 @@ One file per category is produced. In Pi-hole (**Lists**) add the URLs you want 
 | `http://<docker01-IP>:8078/lists/domains-adult.txt` | adult content (e.g. assign to one group only) |
 | `http://<docker01-IP>:8078/lists/domains-smarttv.txt` | smart-TV telemetry (e.g. TV group only) |
 
+Entries that come from adblock sources (`||domain^`) are written in that notation, so Pi-hole blocks the domain **and its subdomains** (Pi-hole 5.22+/6).
+Entries from hosts files or plain lists stay exact. `LIST_WILDCARD=false` writes plain domains only (for DNS tools that do not understand `||domain^`).
+
 Recommended approach: add the new lists in addition, update gravity, check under "Delivery" on the dashboard that both Pi-holes fetch them,
 and only then remove the old individual adlists. With `nebula-sync` the adlist configuration is copied from the primary to the replica, so you
 only need to change the URLs on one Pi-hole (please check what exactly your setup syncs).
@@ -288,6 +291,14 @@ PYTHONPATH=src pytest -q
 
 ## Alerts
 Settings > Connections > Alerts controls what is mailed. A problem is reported once when it has lasted `checks in a row` checks (5 min apart); mails are limited by `minutes between mails`. Defaults: drift and security alerts off, all-clear off. Stored in `state/alerts.json`.
+
+## Backup to Cloudflare R2 (0.13.0)
+wardwire's own data (users and passkeys, dashboard settings, audit log) lives in one Docker volume. If the host dies, it is gone. The backup copies it, **encrypted with your password**, into an R2 bucket. Lists, caches and geo databases are not saved (they are rebuilt).
+1. Cloudflare dashboard > R2: create a bucket (e.g. `wardwire`). Under *Manage API tokens* create a token with *Object Read & Write* **for this bucket only**. Note the endpoint (`https://<account id>.r2.cloudflarestorage.com`), the access key ID and the secret access key (shown once).
+2. Choose a backup password of at least 12 characters and **store it somewhere other than this server** (password manager). Without it no backup can be opened, by anyone.
+3. Settings > Connections > Backup (R2): enter endpoint, bucket, both keys and the password, *Save*, *Test*. Then *Back up now* and *Check newest backup* (it downloads, decrypts and verifies; nothing is changed). Set `Back up daily` to `true` when satisfied.
+4. **Limits:** newest 14 backups are kept (`BACKUP_KEEP`); the whole bucket is held under 5 GB (`BACKUP_MAX_GB`, never more than 5). The free tier of R2 is 10 GB, 1 million write and 10 million read operations a month; a backup of this size uses a tiny fraction. Cloudflare has no hard spending cap, so wardwire enforces the limit before every upload.
+5. **Restore** (after a new install, with the same password): `docker exec -it wardwire python -m wardwire restore latest` (also: a key from the list, or the path of a downloaded `.wwbk` file). Then `docker restart wardwire`. The previous files are kept in `state/pre-restore-<time>/`.
 
 ## DoH blocking with UniFi (0.11.0)
 1. UniFi: create an API key (Settings > Control Plane > Integrations, expiry Never). Enter it in wardwire: Settings > Connections > UniFi (`API key`, `URL https://10.0.0.1`, `Check certificate = false`, `DoH server group = wardwire-doh-ips`). Press **Test**.

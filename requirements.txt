@@ -1,4 +1,4 @@
 PyYAML>=6.0
-maxminddb>=2.6
+maxminddb>=3.3.0
 webauthn>=3.0,<4
 cryptography>=42

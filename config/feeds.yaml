@@ -29,7 +29,6 @@ feeds:
   # ---- Domains: security ------------------------------------------------------------------
   - {name: hagezi-tif,          kind: domain, category: security, weight: 2, url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.txt"}
   - {name: cyberhost-malware,   kind: domain, category: security, weight: 1, url: "https://lists.cyberhost.uk/malware.txt"}
-  - {name: hagezi-fake,         kind: domain, category: security, weight: 1, url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt"}
   - {name: snafu,               kind: domain, category: security, weight: 1, url: "https://raw.githubusercontent.com/RooneyMcNibNug/pihole-stuff/master/SNAFU.txt"}
   - {name: talos-threats,       kind: domain, category: security, weight: 1, url: "https://raw.githubusercontent.com/mike-trewartha/Pi-hole-Talos-Threat-Blocklist/refs/heads/main/talos-threats.list"}
   # ---- Domains: ads/tracking -------------------------------------------------------------

@@ -209,6 +209,13 @@ Then uncomment the line `- /opt/wardwire/config:/config:ro` in the stack file an
 Each file in the folder overrides the default file of the same name. Restart the container after changes; the configuration is read at start.
 `docker exec wardwire python -m wardwire check` shows which feed URLs are reachable from docker01.
 
+## Own block lists (domains-socialmedia.txt)
+
+A file `block-<category>.txt` creates the list `domains-<category>.txt`. The bundled `config/block-socialmedia.txt` gives `domains-socialmedia.txt`. To change it, copy it into the mounted config folder (`/config`, see the stack file) and edit it there; the file in the config folder replaces the bundled one.
+One entry per line, every entry includes its subdomains (`facebook.com` blocks `m.facebook.com` too). `.tracker` blocks a whole top-level domain; common ones (`.com`, `.ch`, ...) are refused on purpose.
+Pi-hole regex filters cannot be subscribed to as a list. Where a regex named a pattern (`adobe\.[a-z]{2,24}`), the file lists the common cases; add the regex itself once under *Domains > Regex filter* for the exact behaviour.
+In Pi-hole, add `http://<docker01-IP>:8078/lists/domains-socialmedia.txt` and assign it to a **group** (for example the children's devices), not to everybody: it also blocks Adobe, LinkedIn, X and parts of Apple/Samsung telemetry.
+
 ## Switch Pi-hole over
 
 One file per category is produced. In Pi-hole (**Lists**) add the URLs you want active (port as `WEB_PORT`, here 8078):

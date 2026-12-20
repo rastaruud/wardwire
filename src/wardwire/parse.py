@@ -103,3 +103,43 @@ def parse_ips(text: str) -> set[str]:
 
 def parse_feed(text: str, is_ip: bool, wild: set | None = None) -> set[str]:
     return parse_ips(text) if is_ip else parse_domains(text, wild)
+
+
+# --------------------------------------------------------------------------- local block lists (own files)
+
+TLD_RE = re.compile(r"^[a-z]{2,24}$")
+# a typo must not be able to block half of the internet
+PROTECTED_TLDS = {"com", "net", "org", "edu", "gov", "int", "mil", "info", "biz", "io", "co", "eu", "us", "uk", "ch", "de", "fr", "it",
+                  "es", "nl", "at", "be", "ru", "cn", "jp", "in", "br", "au", "ca", "arpa", "local", "lan", "home", "internal"}
+
+
+def parse_local(text: str) -> tuple[set[str], set[str], list[str]]:
+    """Own block list: one entry per line, always including subdomains.
+
+    domain.example       the domain and everything below it
+    ||domain.example^    same
+    .tld                 a whole top-level domain (e.g. .tracker); common TLDs are refused
+    Returns (entries, rejected lines are returned as the third item).
+    """
+    out: set[str] = set()
+    bad: list[str] = []
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip().lower()
+        if not line:
+            continue
+        if line.startswith("||") and line.endswith("^"):
+            line = line[2:-1]
+        line = line.removeprefix("*.")
+        if line.startswith("."):
+            tld = line[1:]
+            if TLD_RE.match(tld) and tld not in PROTECTED_TLDS:
+                out.add(tld)
+            else:
+                bad.append(raw.strip())
+            continue
+        d = clean_domain(line)
+        if d:
+            out.add(d)
+        else:
+            bad.append(raw.strip())
+    return out, out.copy(), bad

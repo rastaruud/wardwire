@@ -52,3 +52,57 @@ def test_security_panel_understands_wildcards():
     assert Cluster._is_security("a.b.evil.example", set(), {"evil.example"})
     assert not Cluster._is_security("a.b.evil.example", {"evil.example"}, set())
     assert Cluster._is_security("evil.example", {"evil.example"}, set())
+
+
+# ------------------------------------------------------------------ own block lists (socialmedia)
+def test_parse_local_entries_and_tlds():
+    from wardwire.parse import parse_local
+    e, w, bad = parse_local("# c\nfacebook.com\n||x.com^\n*.t.co\n.tracker\n.com\nnot a domain\nplain # note\n")
+    assert e == {"facebook.com", "x.com", "t.co", "tracker"}
+    assert w == e
+    assert bad == [".com", "not a domain", "plain # note"]
+
+
+def test_parse_local_rejects_common_tlds():
+    from wardwire.parse import parse_local
+    e, _, bad = parse_local(".com\n.ch\n.net\n.duolingo\n")
+    assert e == {"duolingo"} and len(bad) == 3
+
+
+def test_shipped_socialmedia_list_is_valid():
+    from pathlib import Path
+    from wardwire.parse import parse_local
+    e, _, bad = parse_local((Path(__file__).resolve().parents[1] / "config" / "block-socialmedia.txt").read_text())
+    assert not bad, bad
+    assert {"facebook.com", "periscope.tv", "tracker", "duolingo", "microsoft", "dns.google", "adobe.com"} <= e
+    assert len(e) > 100
+
+
+def test_tld_wildcard_line_and_dedup():
+    rows = [S("tracker", True), S("a.tracker", True), S("facebook.com", True), S("m.facebook.com", True)]
+    assert set(domain_lines(rows, set(), True)) == {"||tracker^", "||facebook.com^"}
+    assert set(domain_lines(rows, set(), False)) == {"a.tracker", "facebook.com", "m.facebook.com"}   # no bare TLD without wildcards
+
+
+def test_local_list_builds_domains_socialmedia(env):
+    from wardwire.config import load_config
+    (env.cfgdir / "block-socialmedia.txt").write_text("facebook.com\nsub.facebook.com\n.tracker\n")
+    import os
+    os.environ["LIST_WILDCARD"] = "true"
+    try:
+        cfg = load_config(env.cfgdir)
+        build.run_build(cfg, refresh_geo=False)
+    finally:
+        os.environ["LIST_WILDCARD"] = "false"
+    lines = set((cfg.public_dir / "domains-socialmedia.txt").read_text().splitlines()[1:])
+    assert lines == {"||facebook.com^", "||tracker^"}
+
+
+def test_allowlist_beats_local_list(env):
+    from wardwire.config import load_config
+    (env.cfgdir / "block-socialmedia.txt").write_text("facebook.com\n")
+    (env.cfgdir / "allowlist.txt").write_text((env.cfgdir / "allowlist.txt").read_text() + "\nfacebook.com\n")
+    cfg = load_config(env.cfgdir)
+    build.run_build(cfg, refresh_geo=False)
+    txt = (cfg.public_dir / "domains-socialmedia.txt").read_text().splitlines()[1:] if (cfg.public_dir / "domains-socialmedia.txt").exists() else []
+    assert "facebook.com" not in txt and "||facebook.com^" not in txt

@@ -43,6 +43,7 @@ class Config:
     web_dir: Path
     interval_hours: float = 6.0
     shrink_guard: float = 0.5
+    defaults_dir: Path | None = None   # bundled defaults (fallback for files not found in config_dir)
     wildcard: bool = True       # write ||domain^ for entries from adblock sources (Pi-hole blocks subdomains too)
     guard_min_entries: int = 100
     min_score: dict[str, int] = field(default_factory=dict)
@@ -130,6 +131,7 @@ def load_config(config_dir: str | os.PathLike | None = None) -> Config:
     s = raw.get("settings", {}) or {}
 
     cfg = Config(config_dir=config_dir, data_dir=data_dir, web_dir=web_dir)
+    cfg.defaults_dir = defaults
     cfg.interval_hours = float(s.get("interval_hours", cfg.interval_hours))
     cfg.shrink_guard = float(s.get("shrink_guard", cfg.shrink_guard))
     cfg.guard_min_entries = int(s.get("guard_min_entries", cfg.guard_min_entries))

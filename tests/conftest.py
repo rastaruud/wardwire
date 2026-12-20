@@ -49,6 +49,7 @@ def _no_proxy(monkeypatch):
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     """Fixture feeds served by a local HTTP server + matching config."""
+    monkeypatch.setenv("WARDWIRE_DEFAULTS", str(tmp_path / "no-bundled-defaults"))   # tests must not pick up the shipped block-*.txt
     monkeypatch.setenv("LIST_WILDCARD", "false")      # the older tests expect plain domains; wildcard output is tested in test_step17
     root = tmp_path / "feeds"
     root.mkdir()

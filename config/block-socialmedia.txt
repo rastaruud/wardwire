@@ -1,0 +1,164 @@
+# wardwire own block list -> category "socialmedia" -> file domains-socialmedia.txt
+# One entry per line. Every entry includes ALL its subdomains. "#" starts a comment.
+#   example.com      blocks example.com and *.example.com
+#   .tracker         blocks a whole top-level domain (common ones like .com are refused)
+# The file in the mounted config folder (block-socialmedia.txt) replaces this one; the allowlist always wins.
+# Converted from Pi-hole regex filters; see the README for what could not be converted 1:1.
+
+# --- social networks
+facebook.com
+instagram.com
+chatlounge.ch
+linkedin.com
+licdn.com
+linkedin.cn
+lnkd.in
+x.com
+twitter.com
+twimg.com
+t.co
+twttr.com
+twitter.map.fastly.net
+ads-twitter.com
+periscope.tv
+pscp.tv
+x.ai
+grok.com
+
+# --- TikTok / ByteDance
+tiktokcdn.com
+tiktokcdn-us.com
+tiktokcdn-eu.com
+tiktokd.org
+tiktokw.us
+tiktokw.eu
+tik-tokapi.com
+ttwstatic.com
+ttlivecdn.com
+muscdn.com
+musical.ly
+byteoversea.com
+ibytedtos.com
+ibyteimg.com
+byteimg.com
+bytedance.com
+isnssdk.com
+snssdk.com
+pangle-ads.com
+ads-api.tiktok.com
+analytics.tiktok.com
+ads-sg.tiktok.com
+analytics-sg.tiktok.com
+business-api.tiktok.com
+ads.tiktok.com
+
+# --- Reddit, session recording and error tracking
+events.reddit.com
+events.redditmedia.com
+hotjar.com
+hotjar.io
+mouseflow.com
+luckyorange.com
+luckyorange.net
+bugsnag.com
+sentry-cdn.com
+getsentry.com
+freshmarketer.com
+
+# --- Yahoo
+ads.yahoo.com
+analytics.yahoo.com
+geo.yahoo.com
+udcm.yahoo.com
+analytics.query.yahoo.com
+partnerads.ysm.yahoo.com
+log.fc.yahoo.com
+gemini.yahoo.com
+adtech.yahooinc.com
+
+# --- device telemetry (Xiaomi, Huawei, Samsung, Apple)
+api.ad.xiaomi.com
+data.mistat.xiaomi.com
+data.mistat.india.xiaomi.com
+data.mistat.rus.xiaomi.com
+sdkconfig.ad.xiaomi.com
+sdkconfig.ad.intl.xiaomi.com
+tracking.rus.miui.com
+metrics.data.hicloud.com
+metrics2.data.hicloud.com
+grs.hicloud.com
+logservice.hicloud.com
+logservice1.hicloud.com
+logbak.hicloud.com
+samsungads.com
+smetrics.samsung.com
+nmetrics.samsung.com
+samsung-com.112.2o7.net
+analytics-api.samsungshealthcn.com
+iadsdk.apple.com
+metrics.icloud.com
+metrics.mzstatic.com
+api-adservices.apple.com
+books-analytics-events.apple.com
+weather-analytics-events.apple.com
+notes-analytics-events.apple.com
+
+# --- Google DNS over HTTPS
+dns.google
+
+# --- Adobe: everything of Adobe. The regex (^|\.)adobe\.[a-z]{2,24}$ matches adobe.<any single-label TLD>; a list can only name
+# them, so these are the common ones. For the exact regex add it once in Pi-hole under Domains > Regex filter.
+adobe.com
+adobe.net
+adobe.org
+adobe.io
+adobe.ch
+adobe.de
+adobe.fr
+adobe.it
+adobe.es
+adobe.nl
+adobe.at
+adobe.be
+adobe.pl
+adobe.ru
+adobe.jp
+adobe.cn
+adobe.in
+adobe.br
+adobe.ca
+adobe.eu
+adobe.us
+# Adobe's own domains (from Adobe's "network endpoints" page)
+adobecc.com
+adobecces.com
+adobeccstatic.com
+adobedtm.com
+adobeexchange.com
+adobegenuine.com
+adobegov.com
+adobe-identity.com
+adobejanus.com
+adobelogin.com
+adobedc.net
+adobeoobe.com
+adobeprojectm.com
+adobesunbreak.com
+adobess.com
+acrobat.com
+# Adobe analytics / ad-tech (from my knowledge, not from Adobe's page)
+demdex.net
+omtrdc.net
+2o7.net
+# Optional, off by default (Adobe-owned but used by many other sites: Adobe Fonts breaks the sites that use it):
+# typekit.net
+# behance.net
+
+# --- Duolingo: everything. The domain names come from Netify's hostname data, the TLD ".duolingo" is Duolingo's own gTLD.
+duolingo.com
+duolingo.cn
+
+# --- whole top-level domains. CAUTION: these are the TLDs themselves, e.g. ".duolingo" is NOT duolingo.com
+.tracker
+.duolingo
+.microsoft

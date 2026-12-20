@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.2
+- `block-socialmedia.txt`: all of Duolingo (`duolingo.com`, `duolingo.cn`, plus the `.duolingo` top-level domain) and Adobe's own domains (`adobelogin.com`, `adobedtm.com`, `adobecc.com`, `acrobat.com` and the rest of Adobe's network-endpoint list, plus the Adobe analytics domains `demdex.net`, `omtrdc.net`, `2o7.net`).
+
+## 0.14.1
+- **Own block lists**: a file `block-<category>.txt` in the config folder (or the bundled one) becomes the list `domains-<category>.txt`. Included: `block-socialmedia.txt` -> `domains-socialmedia.txt` (social networks, TikTok/ByteDance, session recording, vendor telemetry, Adobe, `dns.google`, and the top-level domains `.tracker`, `.duolingo`, `.microsoft`). Every entry includes its subdomains; `.tld` blocks a whole top-level domain (common ones like `.com` are refused). The allowlist still wins.
+- The default feed `hagezi-fake` is removed (it was 100 % contained in other feeds).
+- Unusable lines in a local list are ignored and logged.
+
 ## 0.14.0
 - **Wildcards stay wildcards.** Entries that come from adblock sources as `||domain^` (HaGeZi, OISD, ...) are now written as `||domain^` in `domains-*.txt`. Pi-hole blocks these with all their subdomains, exactly like the original lists did. Before, wardwire wrote plain domains, so subdomains such as `x7.eu.adnetwork.com` were no longer blocked and ads came back (e.g. in mobile games). Entries from hosts files and plain domain lists stay exact.
 - A wildcard entry makes the exact entries below it unnecessary, they are left out (smaller lists). A wildcard is written as a plain entry instead when an allowlisted subdomain would otherwise be blocked by it.

@@ -209,11 +209,21 @@ Then uncomment the line `- /opt/wardwire/config:/config:ro` in the stack file an
 Each file in the folder overrides the default file of the same name. Restart the container after changes; the configuration is read at start.
 `docker exec wardwire python -m wardwire check` shows which feed URLs are reachable from docker01.
 
+## Pi-hole rules (0.16.0)
+
+The **Rules** tab writes allow and block rules into Pi-hole through its API (exact and regex). Needs the Pi-hole connection (Settings → Connections). Whether an app password may write domain rules on every Pi-hole v6 setup is not verified; if saving fails (for example HTTP 403) the reason is shown in the result line.
+
+- Input **Domain or TLD** writes the regex `(\.|^)domain$` (covers the domain and all subdomains). **Exact** covers only the name itself. **Raw regex** takes a POSIX extended regex as Pi-hole understands it.
+- Rules carry the comment `wardwire`. Only those are listed, changed or removed by wardwire.
+- Regex blocks and top-level-domain blocks ask for confirmation and show the queries of the last 24 h / 30 days.
+- Example: block `.microsoft` (TLD) and allow `cloud.microsoft` so Teams keeps working. Allow rules win in Pi-hole.
+
 ## Own block lists (domains-socialmedia.txt)
 
 A file `block-<category>.txt` creates the list `domains-<category>.txt`. The bundled `config/block-socialmedia.txt` gives `domains-socialmedia.txt`. To change it, copy it into the mounted config folder (`/config`, see the stack file) and edit it there; the file in the config folder replaces the bundled one.
 One entry per line, every entry includes its subdomains (`facebook.com` blocks `m.facebook.com` too). `.tracker` blocks a whole top-level domain; common ones (`.com`, `.ch`, ...) are refused on purpose.
 Pi-hole regex filters cannot be subscribed to as a list. Where a regex named a pattern (`adobe\.[a-z]{2,24}`), the file lists the common cases; add the regex itself once under *Domains > Regex filter* for the exact behaviour.
+Manual entries from Settings → *Always block* work the same way: each one is written as `||domain^` to `domains-custom.txt` and includes its subdomains. The list only takes effect once it is subscribed in Pi-hole (add `<base-URL>/lists/domains-custom.txt` and assign it to a group). The Lookup shows a subdomain of such an entry as blocked and names the covering wildcard.
 In Pi-hole, add `http://<docker01-IP>:8078/lists/domains-socialmedia.txt` and assign it to a **group** (for example the children's devices), not to everybody: it also blocks Adobe, LinkedIn, X and parts of Apple/Samsung telemetry.
 
 ## Switch Pi-hole over

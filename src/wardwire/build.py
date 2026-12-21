@@ -197,6 +197,21 @@ def local_block_results(cfg: Config) -> list[FeedResult]:
     return out
 
 
+def effective_wilds(rows: list[Scored], allow: dict | set, wildcard: bool = True) -> set:
+    """The blocked domains that really end up as wildcards (||domain^): wildcard mode on, listed as a
+    wildcard by a feed, and no allowlisted subdomain below them."""
+    if not wildcard:
+        return set()
+    wilds = {s.value for s in rows if s.status == "blocked" and s.wild}
+    for a in allow:                       # never let a wildcard cover something the allowlist wants to keep
+        p = a
+        while "." in p:
+            p = p[p.index(".") + 1:]
+            if p in wilds:
+                wilds.discard(p)
+    return wilds
+
+
 def domain_lines(rows: list[Scored], allow: dict | set, wildcard: bool = True) -> list[str]:
     """Lines of a domain list. Wildcard entries become ||domain^ (Pi-hole then blocks subdomains too);
     anything a wildcard parent already covers is dropped. A wildcard that would swallow an allowlisted
@@ -204,13 +219,7 @@ def domain_lines(rows: list[Scored], allow: dict | set, wildcard: bool = True) -
     blocked = {s.value: s.wild for s in rows if s.status == "blocked"}
     if not wildcard:
         return [d for d in blocked if "." in d]          # a bare top-level domain only exists as a wildcard
-    wilds = {d for d, w in blocked.items() if w}
-    for a in allow:                       # never let a wildcard cover something the allowlist wants to keep
-        p = a
-        while "." in p:
-            p = p[p.index(".") + 1:]
-            if p in wilds:
-                wilds.discard(p)
+    wilds = effective_wilds(rows, allow, wildcard)
     out = []
     for d in blocked:
         p, covered = d, False
@@ -404,7 +413,7 @@ def write_lookup_db(cfg: Config, domains: dict[str, list[Scored]], ips: list[Sco
     con = sqlite3.connect(tmp)
     con.executescript(
         """
-        CREATE TABLE domains(value TEXT, category TEXT, score INT, feeds TEXT, status TEXT, note TEXT);
+        CREATE TABLE domains(value TEXT, category TEXT, score INT, feeds TEXT, status TEXT, note TEXT, wild INT DEFAULT 0);
         CREATE TABLE ips(network TEXT, version INT, score INT, feeds TEXT, status TEXT, note TEXT,
                          cc TEXT, asn INT, org TEXT, first_seen TEXT, last_seen TEXT);
         CREATE TABLE allow_domains(value TEXT, source TEXT);
@@ -412,9 +421,11 @@ def write_lookup_db(cfg: Config, domains: dict[str, list[Scored]], ips: list[Sco
         """
     )
     for cat, rows in domains.items():
+        ew = effective_wilds(rows, allow_domains, cfg.wildcard)       # same rule as the published list
         con.executemany(
-            "INSERT INTO domains VALUES (?,?,?,?,?,?)",
-            ((s.value, cat, s.score, ",".join(sorted(s.feeds)), s.status, s.note) for s in rows),
+            "INSERT INTO domains VALUES (?,?,?,?,?,?,?)",
+            ((s.value, cat, s.score, ",".join(sorted(s.feeds)), s.status, s.note, 1 if s.value in ew else 0)
+             for s in rows),
         )
     ip_rows = []
     for s in ips:
@@ -455,7 +466,7 @@ def run_build(cfg: Config, refresh_geo: bool = True, preview: bool = False) -> d
     results += local_block_results(cfg)
     if cfg.extra_block:                       # manual blocks behave like a feed with a high weight
         results.append(FeedResult(Feed("manual-block", "-", "domain", settingsmod.CUSTOM_CATEGORY, weight=50),
-                                  entries=set(cfg.extra_block)))
+                                  entries=set(cfg.extra_block), wild=set(cfg.extra_block)))   # always incl. subdomains
 
     # allowlist from file + allow feeds
     allow_domains: dict[str, str] = {d: "allowlist.txt" for d in cfg.allow_domains}

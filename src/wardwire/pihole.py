@@ -6,13 +6,14 @@ Env:
   PIHOLE_PASSWORD              web/API password (PIHOLE_1_PASSWORD / PIHOLE_2_PASSWORD override per node).
                                Use an *app password* (Settings > Web interface / API > Configure app password).
 
-Only GET requests (plus login/logout of our own session) are made. Nothing is changed on the Pi-holes.
+Reads only, except for the explicit actions (blocking on/off, gravity, group assignment, wardwire-tagged domain rules).
 """
 from __future__ import annotations
 
 import json
 import logging
 import os
+import re
 import ssl
 import threading
 import time
@@ -20,6 +21,8 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from pathlib import Path
+
+from . import rules as rulesmod
 
 log = logging.getLogger("wardwire.pihole")
 CACHE_SECONDS = 20
@@ -231,6 +234,65 @@ class Node:
         return {q.get("domain") for q in res.get("queries", []) if q.get("domain")}
 
 
+    # ---- domain rules (allow/deny x exact/regex) and query counts
+    def delete(self, path: str):
+        with self._lock:
+            for attempt in (1, 2):
+                if self._sid is None:
+                    self._login()
+                try:
+                    return self._open("DELETE", path, sid=self._sid or None)
+                except urllib.error.HTTPError as e:
+                    if e.code == 401 and attempt == 1:
+                        self._sid = None
+                        continue
+                    raise PiholeError(f"HTTP {e.code} on {path}") from e
+        raise PiholeError("unreachable")
+
+    def rules_list(self) -> list[dict]:
+        out = []
+        for d in self.get("/api/domains").get("domains", []):
+            out.append({"id": d.get("id"), "type": d.get("type"), "kind": d.get("kind"), "domain": d.get("domain"),
+                        "comment": d.get("comment"), "groups": d.get("groups", []), "enabled": d.get("enabled", True)})
+        return out
+
+    def rule_add(self, rtype: str, kind: str, domain: str, comment: str, group_ids: list[int]) -> None:
+        self.post(f"/api/domains/{rtype}/{kind}", {"domain": [domain], "comment": comment, "groups": group_ids, "enabled": True})
+
+    def rule_delete(self, rtype: str, kind: str, domain: str) -> None:
+        self.delete(f"/api/domains/{rtype}/{kind}/" + urllib.request.quote(domain, safe=""))
+
+    def count_queries(self, pattern: str, since: int, until: int | None = None) -> int | None:
+        """Number of logged queries for a domain (wildcards * allowed) in a time window, or None if unknown."""
+        path = f"/api/queries?domain={urllib.request.quote(pattern, safe='.-*_')}&from={int(since)}&length=1"
+        if until:
+            path += f"&until={int(until)}"
+        res = self.get(path)
+        n = res.get("recordsFiltered")
+        return int(n) if isinstance(n, int) else None
+
+    def scan_queries(self, since: int, pages: int = 10, length: int = 1000):
+        """Yields the domains of the logged queries since a timestamp, newest first (bounded by pages x length)."""
+        cursor = None
+        for _ in range(pages):
+            path = f"/api/queries?from={int(since)}&length={length}" + (f"&cursor={cursor}" if cursor else "")
+            res = self.get(path)
+            qs = res.get("queries", [])
+            for q in qs:
+                if q.get("domain"):
+                    yield q["domain"]
+            cursor = res.get("cursor")
+            if not qs or not cursor or len(qs) < length:
+                return
+
+    def retention_days(self) -> int | None:
+        try:
+            v = (self.get("/api/config/database").get("config", {}).get("database", {}) or {}).get("maxDBdays")
+            return int(v) if v is not None else None
+        except (PiholeError, urllib.error.URLError, OSError, ValueError, TypeError):
+            return None
+
+
 def nodes_from_env(env=None) -> tuple[list[Node], Node | None]:
     env = os.environ if env is None else env
     verify = env.get("PIHOLE_VERIFY_TLS", "true").lower() not in ("0", "false", "no")
@@ -361,6 +423,103 @@ class Cluster:
             except (PiholeError, urllib.error.URLError, OSError, ValueError, KeyError) as e:
                 res[n.name] = str(getattr(e, "reason", e))[:120]
         return res
+
+    # ---- domain rules (only rules tagged "wardwire" are ever changed)
+    def rules_view(self) -> dict:
+        out = {}
+        for n in self.nodes:
+            try:
+                allr = n.rules_list()
+                out[n.name] = {"online": True,
+                               "rules": [r for r in allr if rulesmod.is_ours(r["comment"])],
+                               "foreign": sum(1 for r in allr if not rulesmod.is_ours(r["comment"]))}
+            except (PiholeError, urllib.error.URLError, OSError, ValueError) as e:
+                out[n.name] = {"online": False, "error": str(getattr(e, "reason", e))[:120]}
+        return out
+
+    def _group_ids(self, n: Node, names: list[str]) -> list[int]:
+        ids = {g["name"]: g["id"] for g in n.get("/api/groups").get("groups", [])}
+        missing = [g for g in names if g not in ids]
+        if missing:
+            raise PiholeError("group missing: " + ", ".join(missing))
+        return [ids[g] for g in names]
+
+    def add_rule(self, pl: dict, groups: list[str], note: str, node: str = "all") -> dict:
+        targets = self.nodes if node == "all" else [self.node(node)]
+        res = {}
+        for n in targets:
+            try:
+                gids = self._group_ids(n, groups or ["Default"])
+                same = [r for r in n.rules_list() if r["type"] == pl["type"] and r["kind"] == pl["kind"] and (r["domain"] or "").lower() == pl["sent"].lower()]
+                if same:
+                    res[n.name] = "exists" if rulesmod.is_ours(same[0]["comment"]) else "exists (created by hand, left alone)"
+                    continue
+                n.rule_add(pl["type"], pl["kind"], pl["sent"], rulesmod.comment_for(note), gids)
+                res[n.name] = "ok"
+            except (PiholeError, urllib.error.URLError, OSError, ValueError, KeyError) as e:
+                res[n.name] = str(getattr(e, "reason", e))[:120]
+        return res
+
+    def remove_rule(self, rtype: str, kind: str, sent: str, node: str = "all") -> dict:
+        targets = self.nodes if node == "all" else [self.node(node)]
+        res = {}
+        for n in targets:
+            try:
+                same = [r for r in n.rules_list() if r["type"] == rtype and r["kind"] == kind and (r["domain"] or "").lower() == sent.lower()]
+                if not same:
+                    res[n.name] = "not found"
+                elif not rulesmod.is_ours(same[0]["comment"]):
+                    res[n.name] = "not created by wardwire, left alone"
+                else:
+                    n.rule_delete(rtype, kind, same[0]["domain"])
+                    res[n.name] = "ok"
+            except (PiholeError, urllib.error.URLError, OSError, ValueError) as e:
+                res[n.name] = str(getattr(e, "reason", e))[:120]
+        return res
+
+    def query_counts(self, pl: dict) -> dict:
+        """Queries in the last 24 h and 30 days, summed over all nodes (exact for domains, a capped scan for regexes)."""
+        now = int(time.time())
+        wins = {"h24": now - 86400, "d30": now - 30 * 86400}
+        out: dict = {"h24": 0, "d30": 0, "exact": True, "nodes": {}, "retention_days": None, "errors": []}
+        for n in self.nodes:
+            per: dict = {}
+            try:
+                ret = n.retention_days()
+                if ret is not None:
+                    out["retention_days"] = ret if out["retention_days"] is None else min(out["retention_days"], ret)
+                if pl["kind"] == "regex" and pl["mode"] == "regex":
+                    rx = re.compile(pl["value"])
+                    seen = 0
+                    cnt = {"h24": 0, "d30": 0}
+                    for d in n.scan_queries(wins["d30"]):
+                        seen += 1
+                        if rx.search(d):
+                            cnt["d30"] += 1
+                    for d in n.scan_queries(wins["h24"]):
+                        if rx.search(d):
+                            cnt["h24"] += 1
+                    per = dict(cnt)
+                    if seen >= 10000:
+                        out["exact"] = False            # scan was capped: the numbers are lower bounds
+                else:
+                    per = {"h24": 0, "d30": 0}
+                    for g in rulesmod.globs(pl):
+                        for k, since in wins.items():
+                            c = n.count_queries(g, since)
+                            if c is None:
+                                raise PiholeError("this Pi-hole did not return a count")
+                            per[k] += c
+            except (PiholeError, urllib.error.URLError, OSError, ValueError, re.error) as e:
+                out["errors"].append(f"{n.name}: {str(getattr(e, 'reason', e))[:100]}")
+                out["exact"] = False
+                continue
+            out["nodes"][n.name] = per
+            out["h24"] += per.get("h24", 0)
+            out["d30"] += per.get("d30", 0)
+        if out["retention_days"] is not None and out["retention_days"] < 30:
+            out["exact"] = False
+        return out
 
     # ---- where do the clients really connect? (top permitted domains -> IPs -> countries)
     geo_dir = None

@@ -296,7 +296,7 @@
   const VERDICT = {
     blocked: ["✕", "is blocked", "crit"], allowlisted: ["✓", "is not blocked (allowlist)", "ok"],
     below_min: ["!", "is listed but below the minimum score - not blocked", "warn"],
-    parent_listed: ["!", "is not listed itself, but a parent domain is", "warn"],
+    parent_listed: ["!", "is not listed itself, but a parent domain is (exact entry only: subdomains are not covered)", "warn"],
     not_listed: ["–", "is not listed", "muted"], not_public: ["–", "is a private/non-public address - never blocked", "muted"],
   };
   const SHORT = { blocked: ["✕", "blocked", "crit"], allowlisted: ["✓", "allowlisted", "ok"], below_min: ["!", "below min score", "warn"],
@@ -359,6 +359,8 @@
     if (r.type === "ip" && r.geo && (r.geo.cc || r.geo.asn)) {
       h += `<p class="small muted">Location: ${esc((geoNames && geoNames.names[r.geo.cc]) || r.geo.cc || "?")} · Network: ${r.geo.asn ? "AS" + esc(r.geo.asn) : "?"} ${esc(r.geo.org || "")}</p>`;
     }
+    if (r.pihole_rule) h += `<p class="small ${r.pihole_rule.type === "allow" ? "ok" : "warn"}"><b aria-hidden="true">${r.pihole_rule.type === "allow" ? "✓" : "✕"}</b> A Pi-hole rule managed by wardwire covers this name: <b>${r.pihole_rule.type === "allow" ? "allow" : "block"}</b> <code>${esc(r.pihole_rule.value)}</code> (${esc(r.pihole_rule.mode)}). Pi-hole applies allow rules before blocklists.</p>`;
+    if (r.via) h += `<p class="small muted">Covered by the wildcard entry <code>||${esc(r.via)}^</code>: Pi-hole blocks this name and all of its subdomains.</p>`;
     h += explainHtml(r);
     window.__lk = r;
     h += `<div class="inline"><button class="btn ghost tiny" data-lkexp="json" type="button">Export JSON</button><button class="btn ghost tiny" data-lkexp="csv" type="button">Export CSV</button></div>`;
@@ -367,7 +369,7 @@
       h += `<div class="scroll"><table><thead><tr><th>Entry</th><th>Category</th><th class="num">Score</th><th>Listed by</th>${r.type === "ip" ? "<th>First / last seen</th>" : ""}<th>Status</th></tr></thead><tbody>${m.map((x) => {
         const val = x.value || x.network;
         const st = { blocked: "blocked", allowlisted: "allowlist: " + (x.note || ""), below_min: "below min score" }[x.status] || x.status;
-        return `<tr><td><code>${esc(val)}</code>${x.exact === false ? ` <span class="muted small">(parent domain)</span>` : ""}</td>
+        return `<tr><td><code>${esc(val)}</code>${x.exact === false ? ` <span class="muted small">(parent domain${x.wild ? ", wildcard" : ""})</span>` : ""}</td>
           <td>${esc(x.category ? catLabel(x.category) : "IPs")}</td><td class="num">${x.score}</td>
           <td>${x.feeds.map((f) => `<span class="tag">${esc(f)}</span>`).join("")}</td>${r.type === "ip" ? `<td class="small">${esc(x.first_seen || "–")} / ${esc(x.last_seen || "–")}</td>` : ""}<td>${esc(st)}</td></tr>`;
       }).join("")}</tbody></table></div>`;
@@ -436,7 +438,7 @@
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => D && renderAll());
 
   // ---------- Tabs (hash routing)
-  const TABS = ["overview", "pihole", "feeds", "lists", "logs", "settings"];
+  const TABS = ["overview", "pihole", "feeds", "lists", "rules", "logs", "settings"];
   function showTab() {
     let name = (location.hash || "#overview").slice(1);
     const wantLookup = name === "lookup" || name === "lookupcard";       // old links: the lookup lives on the overview now

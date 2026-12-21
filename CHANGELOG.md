@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.0
+- **New "Rules" tab: Pi-hole domain rules from wardwire.** Allow or block a domain in Pi-hole (exact or regex rules) without opening Pi-hole. Type a plain domain and wardwire writes the regex `(\.|^)domain$` for you; a second input mode takes a raw regex, a third an exact domain only. Rules are written to the chosen Pi-hole(s) (default: all) and to the chosen group(s) (default: Default).
+- **Only wardwire's own rules are touched.** Every rule gets the comment `wardwire` (plus your note). Rules made by hand in Pi-hole are counted but never changed or deleted; an identical hand-made rule is left alone and reported.
+- **Confirmation before risky blocks.** A regex block or a top-level-domain block asks first and shows the queries of the last 24 hours and the last 30 days, summed over the Pi-holes. Counts for plain domains come from the query log (exact); counts for a hand-typed regex come from a capped scan and are marked as lower bounds. If Pi-hole keeps fewer than 30 days of history the 30-day number is marked as too low. The server enforces the question (`confirmed` flag), not only the page.
+- **Allow rules no longer downgrade wildcards.** An allow rule lives in Pi-hole, not in the generated lists, so `||microsoft^` stays a wildcard while `cloud.microsoft` is allowed by a rule (Pi-hole applies allow rules first).
+- The Lookup shows when a wardwire rule covers the name.
+- State is kept in `state/rules.json`. No new variables.
+
+## 0.15.0
+- **Manual "Always block" entries are wildcards.** An entry such as `example.com` is now written as `||example.com^` in `domains-custom.txt`, so Pi-hole blocks all of its subdomains too (like the own block lists and the adblock feeds). `LIST_WILDCARD=false` still returns to plain output. An allowlisted subdomain below a manual block still downgrades the wildcard to a plain entry; the allowlist always wins.
+- **The Lookup understands wildcards.** A subdomain of a wildcard entry (also of a whole top-level domain such as `||tracker^`) is shown as blocked, with the note which wildcard covers it. A parent that is only listed as an exact entry still shows as "parent listed" (its subdomains are not covered). The lookup database gets a `wild` column; a database from 0.14.x keeps working until the next build.
+- The Always block text in Settings now says that subdomains are included.
+
 ## 0.14.2
 - `block-socialmedia.txt`: all of Duolingo (`duolingo.com`, `duolingo.cn`, plus the `.duolingo` top-level domain) and Adobe's own domains (`adobelogin.com`, `adobedtm.com`, `adobecc.com`, `acrobat.com` and the rest of Adobe's network-endpoint list, plus the Adobe analytics domains `demdex.net`, `omtrdc.net`, `2o7.net`).
 

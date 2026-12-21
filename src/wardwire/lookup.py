@@ -82,30 +82,43 @@ class Lookup:
     def _domain(self, d: str) -> dict:
         parts = d.split(".")
         cands = [".".join(parts[i:]) for i in range(len(parts) - 1)] or [d]
+        if len(parts) > 1 and parts[-1] not in cands:
+            cands.append(parts[-1])                     # a whole top-level domain can be blocked as a wildcard (||tld^)
         con = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
         try:
             ph = ",".join("?" * len(cands))
-            rows = con.execute(
-                f"SELECT value, category, score, feeds, status, note FROM domains WHERE value IN ({ph})", cands
-            ).fetchall()
+            try:
+                rows = con.execute(
+                    f"SELECT value, category, score, feeds, status, note, wild FROM domains WHERE value IN ({ph})", cands
+                ).fetchall()
+            except sqlite3.OperationalError:            # database written by an older version: no wildcard flag yet
+                rows = [r + (0,) for r in con.execute(
+                    f"SELECT value, category, score, feeds, status, note FROM domains WHERE value IN ({ph})", cands)]
             allow = con.execute(f"SELECT value, source FROM allow_domains WHERE value IN ({ph})", cands).fetchall()
         finally:
             con.close()
         matches = [{"value": v, "exact": v == d, "category": c, "score": s, "feeds": f.split(","),
-                    "status": st, "note": n} for v, c, s, f, st, n in rows]
+                    "status": st, "note": n, "wild": bool(w)} for v, c, s, f, st, n, w in rows]
+        via = next((m["value"] for m in sorted(matches, key=lambda m: -len(m["value"]))
+                    if not m["exact"] and m["status"] == "blocked" and m["wild"]), None)
         statuses = {m["status"] for m in matches if m["exact"]}
         if "blocked" in statuses:
             verdict = "blocked"
         elif "allowlisted" in statuses or allow:
             verdict = "allowlisted"
+        elif via:                           # a wildcard parent (||parent^) blocks every subdomain
+            verdict = "blocked"
         elif "below_min" in statuses:
             verdict = "below_min"
         elif any(m["status"] == "blocked" for m in matches):
-            verdict = "parent_listed"
+            verdict = "parent_listed"           # parent is listed as an exact entry only: subdomains are not covered
         else:
             verdict = "not_listed"
-        return {"query": d, "type": "domain", "verdict": verdict, "matches": matches,
-                "allow": [{"value": v, "source": s} for v, s in allow]}
+        res = {"query": d, "type": "domain", "verdict": verdict, "matches": matches,
+               "allow": [{"value": v, "source": s} for v, s in allow]}
+        if verdict == "blocked" and via and "blocked" not in statuses:
+            res["via"] = via
+        return res
 
     # -- IP
     def _ip(self, q: str) -> dict:

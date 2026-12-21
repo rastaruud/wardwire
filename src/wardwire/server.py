@@ -23,7 +23,7 @@ import hmac
 import os
 import time
 
-from . import alerts as alertsmod, audit as auditmod, build as buildmod, connections, sync as syncmod, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, settings as settingsmod
+from . import alerts as alertsmod, audit as auditmod, build as buildmod, connections, sync as syncmod, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, rules as rulesmod, settings as settingsmod
 from .auth import SESSION_TTL, Auth, AuthError
 from .config import Config
 from .lookup import Lookup
@@ -163,6 +163,10 @@ class App:
         res = self.lookup.query(raw)
         if "error" in res:
             return res
+        if res["type"] == "domain":
+            rule = rulesmod.covering(self.cfg.state_dir, res["query"])
+            if rule:
+                res["pihole_rule"] = rule
         try:
             if res["type"] == "domain":
                 res["intel"] = self.netinfo.inspect_domain(res["query"], ip_checker=self.ip_brief)
@@ -342,7 +346,7 @@ def make_handler(app: App):
         def _api_get(self, path: str, url) -> bool:
             s = self._session()
             q = parse_qs(url.query)
-            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export", "/api/unifi", "/api/backup")
+            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export", "/api/unifi", "/api/backup", "/api/rules")
             if path in admin_only and s.get("role") != "admin":
                 self._json(403, {"error": "Admin role required"})
                 return True
@@ -365,6 +369,18 @@ def make_handler(app: App):
                 return True
             if path == "/api/users":
                 self._json(200, {"users": auth.users(), "me": s["user_id"]})
+                return True
+            if path == "/api/rules":
+                if not app.pihole.enabled:
+                    self._json(200, {"enabled": False, "nodes": {}, "state": [], "groups": []})
+                    return True
+                view = app.pihole.rules_view()
+                gnames = sorted({g["name"] for v in app.pihole.groups().values() for g in v.get("groups", [])}) or ["Default"]
+                self._json(200, {"enabled": True, "nodes": view, "state": rulesmod.load_state(cfg.state_dir), "groups": gnames})
+                return True
+            if path == "/api/rules/count":
+                pl = rulesmod.plan((q.get("type") or ["deny"])[0], (q.get("mode") or ["domain"])[0], (q.get("value") or [""])[0])
+                self._json(200, {"plan": pl, "counts": app.pihole.query_counts(pl) if app.pihole.enabled else None})
                 return True
             if path == "/api/pihole/groups":
                 self._json(200, app.pihole.groups() if app.pihole.enabled else {})
@@ -539,6 +555,8 @@ def make_handler(app: App):
                     return self._users_op(s, b, ip)
                 if path in ("/api/settings", "/api/settings/import") and syncmod.is_replica():
                     return self._json(409, {"error": "These settings are managed by the primary instance (SYNC_FROM)."})
+                if path == "/api/rules":
+                    return self._rules_op(b, user, ip)
                 if path == "/api/pihole/groups":
                     res = app.pihole.set_groups(str(b.get("kind", "")), str(b.get("node", "all")), str(b.get("key", "")), [str(x) for x in b.get("groups", [])])
                     app.audit.log("pihole-groups", user, ip, f"{b.get('kind')} {b.get('key')} -> {b.get('groups')} on {b.get('node')}", ok=all(v == "ok" for v in res.values()))
@@ -635,6 +653,35 @@ def make_handler(app: App):
             except Exception:
                 log.exception("api endpoint failed: %s", path)
                 return self._json(500, {"error": "Internal error"})
+
+        def _rules_op(self, b: dict, user: str, ip: str) -> None:
+            """Add or remove a wardwire-managed Pi-hole domain rule. Regex blocks and TLD blocks need confirmed=true."""
+            if not app.pihole.enabled:
+                raise piholemod.PiholeError("Pi-hole is not connected")
+            op = str(b.get("op", ""))
+            node = str(b.get("node", "all"))
+            try:
+                pl = rulesmod.plan(str(b.get("type", "")), str(b.get("mode", "domain")), str(b.get("value", "")))
+            except rulesmod.RuleError as e:
+                return self._json(400, {"error": str(e)})
+            if op == "add":
+                if pl["needs_confirm"] and not b.get("confirmed"):
+                    return self._json(200, {"ok": False, "needs_confirm": True, "plan": pl, "counts": app.pihole.query_counts(pl)})
+                groups = [str(x) for x in b.get("groups") or ["Default"]]
+                note = str(b.get("note", ""))
+                res = app.pihole.add_rule(pl, groups, note, node)
+                good = [k for k, v in res.items() if v in ("ok", "exists")]
+                if good:
+                    rulesmod.remember(cfg.state_dir, pl, groups, note, user)
+                app.audit.log("rules-add", user, ip, f"{pl['type']} {pl['kind']} {pl['sent']} groups={groups} node={node}", ok=len(good) == len(res))
+                return self._json(200, {"ok": bool(good), "result": res, "plan": pl})
+            if op == "remove":
+                res = app.pihole.remove_rule(pl["type"], pl["kind"], pl["sent"], node)
+                if all(v in ("ok", "not found") for v in res.values()):
+                    rulesmod.forget(cfg.state_dir, pl["type"], pl["kind"], pl["sent"])
+                app.audit.log("rules-remove", user, ip, f"{pl['type']} {pl['kind']} {pl['sent']} node={node}", ok=all(v in ("ok", "not found") for v in res.values()))
+                return self._json(200, {"ok": True, "result": res})
+            return self._json(400, {"error": "unknown op"})
 
         def _export(self, q: dict) -> None:
             """CSV/JSON export of the blocked entries from the last build (domains or IPs)."""

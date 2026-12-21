@@ -262,6 +262,10 @@ class Node:
     def rule_delete(self, rtype: str, kind: str, domain: str) -> None:
         self.delete(f"/api/domains/{rtype}/{kind}/" + urllib.request.quote(domain, safe=""))
 
+    def rule_update(self, rtype: str, kind: str, domain: str, body: dict) -> None:
+        """PUT /api/domains/{type}/{kind}/{domain}: comment, groups, enabled, and (optionally) type/kind to move the entry."""
+        self.put(f"/api/domains/{rtype}/{kind}/" + urllib.request.quote(domain, safe=""), body)
+
     def count_queries(self, pattern: str, since: int, until: int | None = None) -> int | None:
         """Number of logged queries for a domain (wildcards * allowed) in a time window, or None if unknown."""
         path = f"/api/queries?domain={urllib.request.quote(pattern, safe='.-*_')}&from={int(since)}&length=1"
@@ -315,6 +319,7 @@ class Cluster:
         self.nodes, self.vip, self.public_dir = nodes, vip, public_dir
         self._cache: tuple[float, dict] | None = None
         self._lock = threading.Lock()
+        self._rm: tuple[float, dict] | None = None      # merged rules view (short cache, cleared by every change)
 
     @property
     def enabled(self) -> bool:
@@ -445,6 +450,7 @@ class Cluster:
         return [ids[g] for g in names]
 
     def add_rule(self, pl: dict, groups: list[str], note: str, node: str = "all") -> dict:
+        self._rm = None
         targets = self.nodes if node == "all" else [self.node(node)]
         res = {}
         for n in targets:
@@ -460,7 +466,9 @@ class Cluster:
                 res[n.name] = str(getattr(e, "reason", e))[:120]
         return res
 
-    def remove_rule(self, rtype: str, kind: str, sent: str, node: str = "all") -> dict:
+    def remove_rule(self, rtype: str, kind: str, sent: str, node: str = "all", allow_hand: bool = False) -> dict:
+        """Deletes a rule. Only wardwire-tagged rules unless allow_hand (the caller has the user's confirmation)."""
+        self._rm = None
         targets = self.nodes if node == "all" else [self.node(node)]
         res = {}
         for n in targets:
@@ -468,12 +476,109 @@ class Cluster:
                 same = [r for r in n.rules_list() if r["type"] == rtype and r["kind"] == kind and (r["domain"] or "").lower() == sent.lower()]
                 if not same:
                     res[n.name] = "not found"
-                elif not rulesmod.is_ours(same[0]["comment"]):
+                elif not allow_hand and not rulesmod.is_ours(same[0]["comment"]):
                     res[n.name] = "not created by wardwire, left alone"
                 else:
                     n.rule_delete(rtype, kind, same[0]["domain"])
                     res[n.name] = "ok"
             except (PiholeError, urllib.error.URLError, OSError, ValueError) as e:
+                res[n.name] = str(getattr(e, "reason", e))[:120]
+        return res
+
+    # ---- 0.17.0: all rules of all nodes as one merged list, edit, match
+    def rules_merged(self, force: bool = False) -> dict:
+        """One row per rule over all online nodes (hand-made rules included). Cached for a few seconds."""
+        now = time.time()
+        if not force and self._rm and now - self._rm[0] < 10:
+            return self._rm[1]
+        per: dict[str, dict] = {}
+        offline = []
+        for n in self.nodes:
+            try:
+                gmap = {g["id"]: g["name"] for g in n.get("/api/groups").get("groups", [])}
+                rows = n.rules_list()
+            except (PiholeError, urllib.error.URLError, OSError, ValueError) as e:
+                offline.append({"node": n.name, "error": str(getattr(e, "reason", e))[:120]})
+                continue
+            per[n.name] = {}
+            for r in rows:
+                key = (r["type"], r["kind"], (r["domain"] or "").lower())
+                per[n.name][key] = {"domain": r["domain"], "comment": r["comment"] or "", "enabled": bool(r["enabled"]),
+                                    "groups": sorted(gmap.get(g, f"#{g}") for g in r["groups"])}
+        online = list(per)
+        keys = sorted({k for v in per.values() for k in v}, key=lambda k: (k[2], k[0], k[1]))
+        out = []
+        for k in keys:
+            have = {nm: per[nm][k] for nm in online if k in per[nm]}
+            first = next(iter(have.values()))
+            why = []
+            if len(have) != len(online):
+                why.append("missing on " + ", ".join(nm for nm in online if nm not in have))
+            for fld in ("enabled", "groups", "comment"):
+                if len({json.dumps(v[fld]) for v in have.values()}) > 1:
+                    why.append(f"{fld} differs")
+            out.append({"id": "|".join(k), "type": k[0], "kind": k[1], "domain": first["domain"], "comment": first["comment"],
+                        "groups": first["groups"], "enabled": first["enabled"], "ours": rulesmod.is_ours(first["comment"]),
+                        "on": list(have), "drift": bool(why), "drift_why": "; ".join(why)})
+        res = {"rules": out, "nodes": online, "offline": offline, "total": len(out)}
+        self._rm = (now, res)
+        return res
+
+    def rules_matching(self, domain: str, limit: int = 12) -> list[dict]:
+        """The rules (allow first) that match a domain: exact equality or a regex hit. Regex is Python's approximation of POSIX ERE."""
+        hits = [r for r in self.rules_merged()["rules"] if rulesmod.rule_matches(r["kind"], r["domain"], domain)]
+        hits.sort(key=lambda r: (r["type"] != "allow", not r["enabled"]))
+        return hits[:limit]
+
+    def update_rule(self, rtype: str, kind: str, domain: str, ch: dict, node: str = "all", allow_hand: bool = False) -> dict:
+        """Edits one rule on the chosen nodes: enabled, comment, groups and (new_type/new_kind) the action or match kind.
+        Hand-made rules only with allow_hand. If Pi-hole refuses to move an entry by PUT, it is deleted and added again."""
+        self._rm = None
+        targets = self.nodes if node == "all" else [self.node(node)]
+        res = {}
+        new_type = ch.get("new_type") or rtype
+        new_kind = ch.get("new_kind") or kind
+        for n in targets:
+            try:
+                rows = n.rules_list()
+                same = [r for r in rows if r["type"] == rtype and r["kind"] == kind and (r["domain"] or "").lower() == domain.lower()]
+                if not same:
+                    res[n.name] = "not found"
+                    continue
+                cur = same[0]
+                ours = rulesmod.is_ours(cur["comment"])
+                if not ours and not allow_hand:
+                    res[n.name] = "made by hand, confirmation required"
+                    continue
+                moved = (new_type, new_kind) != (rtype, kind)
+                if moved and any(r["type"] == new_type and r["kind"] == new_kind and (r["domain"] or "").lower() == domain.lower() for r in rows):
+                    res[n.name] = "a rule with this text already exists at the new type/match"
+                    continue
+                gids = self._group_ids(n, ch["groups"]) if ch.get("groups") is not None else list(cur["groups"])
+                note = ch.get("comment")
+                if note is None:
+                    comment = cur["comment"] or ""
+                elif ours:
+                    comment = rulesmod.comment_for(re.sub(r"^wardwire:?\s*", "", note))
+                else:
+                    comment = note[:200]
+                enabled = cur["enabled"] if ch.get("enabled") is None else bool(ch["enabled"])
+                body = {"comment": comment, "groups": gids, "enabled": enabled}
+                if moved:
+                    body.update({"type": new_type, "kind": new_kind})
+                n.rule_update(rtype, kind, cur["domain"], body)
+                if moved:
+                    after = n.rules_list()
+                    at_new = any(r["type"] == new_type and r["kind"] == new_kind and (r["domain"] or "").lower() == domain.lower() for r in after)
+                    at_old = any(r["type"] == rtype and r["kind"] == kind and (r["domain"] or "").lower() == domain.lower() for r in after)
+                    if not at_new or at_old:                    # PUT did not move it: delete + add
+                        n.rule_add(new_type, new_kind, cur["domain"], comment, gids)
+                        if at_old:
+                            n.rule_delete(rtype, kind, cur["domain"])
+                        if not enabled:
+                            n.rule_update(new_type, new_kind, cur["domain"], {"comment": comment, "groups": gids, "enabled": False})
+                res[n.name] = "ok"
+            except (PiholeError, urllib.error.URLError, OSError, ValueError, KeyError) as e:
                 res[n.name] = str(getattr(e, "reason", e))[:120]
         return res
 

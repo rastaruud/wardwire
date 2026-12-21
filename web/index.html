@@ -215,7 +215,7 @@
   <div class="panel" data-panel="rules" hidden>
     <section class="card" data-admin>
       <h2>Pi-hole rules</h2>
-      <p class="muted small">Allow or block domains directly in Pi-hole (exact and regex rules). wardwire tags its rules with <code>wardwire</code> and only ever changes or deletes those. Rules you made by hand are never touched. A plain domain also covers its subdomains; the regex is generated for you.</p>
+      <p class="muted small">Allow or block domains directly in Pi-hole (exact and regex rules). Rules added here are tagged <code>wardwire</code>. The list below shows every rule of both Pi-holes; rules you made by hand can be edited there too, but only after you confirm. A plain domain also covers its subdomains; the regex is generated for you.</p>
       <form id="rl-form" class="feedform" autocomplete="off">
         <label class="field">Action<select id="rl-type"><option value="allow">Allow</option><option value="deny">Block</option></select></label>
         <label class="field">Input<select id="rl-mode"><option value="domain">Domain or TLD (with subdomains)</option><option value="exact">Exact domain only</option><option value="regex">Raw regex</option></select></label>
@@ -229,10 +229,43 @@
       <div id="rl-confirm" class="card" hidden role="alertdialog" aria-labelledby="rl-ctitle"></div>
     </section>
     <section class="card" data-admin>
-      <h2>Rules created by wardwire</h2>
-      <p class="muted small" id="rl-sub"></p>
-      <div class="scroll"><table id="rl-table"></table></div>
+      <div class="row between wrap">
+        <div><h2>All Pi-hole rules</h2><p class="muted small" id="rl-sub"></p></div>
+        <div class="inline wrap rl-bar">
+          <label class="field">Search<input id="rl-q" type="search" placeholder="domain, regex or comment" autocomplete="off" spellcheck="false"></label>
+          <label class="field">Action<select id="rl-f-type"><option value="">All</option><option value="allow">Allow</option><option value="deny">Block</option></select></label>
+          <label class="field">Match<select id="rl-f-kind"><option value="">All</option><option value="exact">Exact</option><option value="regex">Regex</option></select></label>
+          <label class="field">Made by<select id="rl-f-by"><option value="">All</option><option value="ours">wardwire</option><option value="hand">By hand</option></select></label>
+          <label class="field">Show<select id="rl-f-st"><option value="">All</option><option value="on">Enabled</option><option value="off">Disabled</option><option value="drift">Differs between Pi-holes</option></select></label>
+          <label class="field">Entries<select id="rl-size" aria-label="Entries per page"><option>10</option><option selected>25</option><option>100</option></select></label>
+        </div>
+      </div>
+      <div class="scroll"><table id="rl-table" class="rltable"></table></div>
+      <div class="row between wrap rl-pager"><span class="muted small" id="rl-count"></span>
+        <div class="inline"><button class="btn ghost small" id="rl-first" type="button">First</button><button class="btn ghost small" id="rl-prev" type="button">Previous</button>
+          <span class="small" id="rl-page"></span><button class="btn ghost small" id="rl-next" type="button">Next</button><button class="btn ghost small" id="rl-last" type="button">Last</button></div></div>
     </section>
+    <dialog id="rl-edit" aria-labelledby="rle-title">
+      <form method="dialog" id="rle-form" autocomplete="off">
+        <h2 id="rle-title">Edit rule</h2>
+        <p class="small muted" id="rle-where"></p>
+        <div id="rle-hand" class="warn small" hidden><b aria-hidden="true">!</b> This rule was made by hand in Pi-hole, not by wardwire.
+          <label class="alrow"><input type="checkbox" id="rle-ok"> I understand that wardwire changes or deletes it on the selected Pi-holes.</label></div>
+        <label class="field">Rule (cannot be changed here; to change the text, delete it and add a new rule)<input id="rle-domain" type="text" readonly></label>
+        <div class="feedform rle-grid">
+          <label class="field">Action<select id="rle-type"><option value="allow">Allow</option><option value="deny">Block</option></select></label>
+          <label class="field">Match<select id="rle-kind"><option value="exact">Exact domain</option><option value="regex">Regex</option></select></label>
+          <label class="field">Pi-hole<select id="rle-node"></select></label>
+          <label class="field wideurl">Comment<input id="rle-comment" type="text" maxlength="200"></label>
+          <fieldset class="wideurl rle-groups"><legend class="small muted">Groups</legend><div id="rle-groups"></div></fieldset>
+          <label class="alrow wideurl"><input type="checkbox" id="rle-enabled"> Enabled</label>
+        </div>
+        <p class="small warn" id="rle-note" hidden></p>
+        <p class="small" id="rle-result" aria-live="polite"></p>
+        <div class="formbtns"><button class="btn ghost" id="rle-del" type="button">Delete rule</button><span class="spacer"></span>
+          <button class="btn ghost" id="rle-cancel" type="button">Cancel</button><button class="btn" id="rle-save" type="button">Save</button></div>
+      </form>
+    </dialog>
   </div>
   <div class="panel" data-panel="logs" hidden>
     <section class="card">

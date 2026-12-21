@@ -158,7 +158,7 @@ class App:
         g = r.get("geo") or {}
         return {"verdict": r.get("verdict"), "cc": g.get("cc"), "asn": g.get("asn"), "org": g.get("org")}
 
-    def full_lookup(self, raw: str) -> dict:
+    def full_lookup(self, raw: str, admin: bool = False) -> dict:
         """Blocklist verdict (from the last build) plus live DNS / registrar data."""
         res = self.lookup.query(raw)
         if "error" in res:
@@ -167,6 +167,11 @@ class App:
             rule = rulesmod.covering(self.cfg.state_dir, res["query"])
             if rule:
                 res["pihole_rule"] = rule
+            if admin and self.pihole.enabled:
+                try:
+                    res["pihole_rules"] = self.pihole.rules_matching(res["query"])
+                except Exception:      # a Pi-hole being offline must not break the lookup
+                    log.debug("rule match failed", exc_info=True)
         try:
             if res["type"] == "domain":
                 res["intel"] = self.netinfo.inspect_domain(res["query"], ip_checker=self.ip_brief)
@@ -323,7 +328,7 @@ def make_handler(app: App):
                 return
             if path == "/api/lookup":
                 q = (parse_qs(url.query).get("q") or [""])[0]
-                res = app.full_lookup(q)
+                res = app.full_lookup(q, admin=s.get("role") == "admin")
                 return self._json(200 if "error" not in res else 400, res)
             self._send(404, b"not found", "text/plain")
 
@@ -376,7 +381,8 @@ def make_handler(app: App):
                     return True
                 view = app.pihole.rules_view()
                 gnames = sorted({g["name"] for v in app.pihole.groups().values() for g in v.get("groups", [])}) or ["Default"]
-                self._json(200, {"enabled": True, "nodes": view, "state": rulesmod.load_state(cfg.state_dir), "groups": gnames})
+                self._json(200, {"enabled": True, "nodes": view, "state": rulesmod.load_state(cfg.state_dir), "groups": gnames,
+                                 "merged": app.pihole.rules_merged(force=bool(q.get("refresh")))})
                 return True
             if path == "/api/rules/count":
                 pl = rulesmod.plan((q.get("type") or ["deny"])[0], (q.get("mode") or ["domain"])[0], (q.get("value") or [""])[0])
@@ -654,12 +660,67 @@ def make_handler(app: App):
                 log.exception("api endpoint failed: %s", path)
                 return self._json(500, {"error": "Internal error"})
 
+        def _rules_edit(self, op: str, b: dict, user: str, ip: str) -> None:
+            """0.17.0: edit or delete any rule of the merged list. Rules made by hand need confirmed=true."""
+            node = str(b.get("node", "all"))
+            rtype, kind, domain = str(b.get("type", "")), str(b.get("kind", "")), str(b.get("domain", ""))
+            if rtype not in rulesmod.TYPES or kind not in ("exact", "regex") or not domain or len(domain) > 500:
+                return self._json(400, {"error": "type, kind and domain of the rule are required"})
+            names = [n.name for n in app.pihole.nodes if node in ("all", n.name)]
+            if not names:
+                return self._json(400, {"error": "unknown Pi-hole"})
+            merged = {r["id"]: r for r in app.pihole.rules_merged(force=True)["rules"]}
+            cur = merged.get("|".join((rtype, kind, domain.lower())))
+            if not cur:
+                return self._json(404, {"error": "rule not found"})
+            hand = not cur["ours"]
+            if op == "delete":
+                if hand and not b.get("confirmed"):
+                    return self._json(200, {"ok": False, "needs_confirm": True, "reason": "hand", "rule": cur})
+                res = app.pihole.remove_rule(rtype, kind, cur["domain"], node, allow_hand=True)
+                ok = all(v in ("ok", "not found") for v in res.values())
+                if ok:
+                    rulesmod.forget(cfg.state_dir, rtype, kind, cur["domain"])
+                app.audit.log("rules-delete", user, ip, f"{rtype} {kind} {cur['domain']} node={node}{' (made by hand)' if hand else ''}", ok=ok)
+                return self._json(200, {"ok": ok, "result": res})
+            ch = {}
+            for k in ("enabled", "comment", "groups", "new_type", "new_kind"):
+                if k in b and b[k] is not None:
+                    ch[k] = b[k]
+            if "enabled" in ch:
+                ch["enabled"] = bool(ch["enabled"])
+            if "comment" in ch:
+                ch["comment"] = str(ch["comment"])[:200]
+            if "groups" in ch:
+                if not isinstance(ch["groups"], list) or not ch["groups"] or not all(isinstance(x, str) for x in ch["groups"]):
+                    return self._json(400, {"error": "choose at least one group"})
+            nt, nk = ch.get("new_type", rtype), ch.get("new_kind", kind)
+            if nt not in rulesmod.TYPES or nk not in ("exact", "regex"):
+                return self._json(400, {"error": "new type or match is invalid"})
+            moved = (nt, nk) != (rtype, kind)
+            if moved:
+                try:
+                    rulesmod.check_target(nk, cur["domain"])
+                except rulesmod.RuleError as e:
+                    return self._json(400, {"error": str(e)})
+            risky = nt == "deny" and nk == "regex" and (moved or ch.get("enabled") is True and not cur["enabled"])
+            if (hand or risky) and not b.get("confirmed"):
+                return self._json(200, {"ok": False, "needs_confirm": True, "reason": "hand" if hand else "block", "rule": cur})
+            res = app.pihole.update_rule(rtype, kind, cur["domain"], ch, node, allow_hand=True)
+            ok = all(v == "ok" for v in res.values())
+            if ok and moved and not hand:
+                rulesmod.retype(cfg.state_dir, rtype, kind, cur["domain"], nt, nk)
+            app.audit.log("rules-update", user, ip, f"{rtype} {kind} {cur['domain']} -> {nt} {nk} {sorted(ch)} node={node}{' (made by hand)' if hand else ''}", ok=ok)
+            return self._json(200, {"ok": ok, "result": res})
+
         def _rules_op(self, b: dict, user: str, ip: str) -> None:
             """Add or remove a wardwire-managed Pi-hole domain rule. Regex blocks and TLD blocks need confirmed=true."""
             if not app.pihole.enabled:
                 raise piholemod.PiholeError("Pi-hole is not connected")
             op = str(b.get("op", ""))
             node = str(b.get("node", "all"))
+            if op in ("update", "delete"):
+                return self._rules_edit(op, b, user, ip)
             try:
                 pl = rulesmod.plan(str(b.get("type", "")), str(b.get("mode", "domain")), str(b.get("value", "")))
             except rulesmod.RuleError as e:

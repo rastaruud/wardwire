@@ -137,3 +137,45 @@ def globs(pl: dict) -> list[str]:
     if pl["mode"] == "exact":
         return [pl["value"]]
     return [pl["value"], "*." + pl["value"]]
+
+
+def rule_matches(kind: str, pattern: str, domain: str) -> bool:
+    """Does one Pi-hole rule (exact or regex) match a domain? Pi-hole uses POSIX ERE, Python's re is an approximation."""
+    d = (domain or "").strip().lower().rstrip(".")
+    pat = (pattern or "").strip()
+    if not d or not pat:
+        return False
+    if kind == "exact":
+        return d == pat.lower().rstrip(".")
+    try:
+        return re.search(pat, d, re.IGNORECASE) is not None
+    except re.error:
+        return False
+
+
+def check_target(kind: str, text: str) -> None:
+    """Validates the text of a rule that is moved to a new match kind (raises RuleError)."""
+    if kind == "regex":
+        if not text or len(text) > 500:
+            raise RuleError("regex is empty or longer than 500 characters")
+        try:
+            re.compile(text)
+        except re.error as e:
+            raise RuleError(f"regex does not compile: {e}") from e
+    elif kind == "exact":
+        if is_tld(clean_domain(text)):
+            raise RuleError("an exact rule needs a full domain")
+    else:
+        raise RuleError("kind must be exact or regex")
+
+
+def retype(state_dir, rtype: str, kind: str, sent: str, new_type: str, new_kind: str) -> None:
+    """Keeps wardwire's own list in step when one of its rules changes action or match kind."""
+    items = load_state(state_dir)
+    for i in items:
+        if i["type"] == rtype and i["kind"] == kind and i["sent"] == sent:
+            i["type"], i["kind"] = new_type, new_kind
+            if new_kind != kind:
+                i["mode"] = new_kind
+                i["value"] = sent
+    save_state(state_dir, items)

@@ -432,3 +432,31 @@ select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
 @media (max-width: 700px) {
   .tabs a[data-tab="rules"] { display: none; }              /* reachable through the Menu sheet, like Lists, Logs and Settings */
 }
+
+/* 0.17.0: all Pi-hole rules (list, filters, editor) */
+.rl-bar { align-items: end; gap: 8px 12px; }
+.rl-bar .field { margin-bottom: 0; }
+.rl-bar input[type=search] { min-width: 200px; }
+.rltable td, .rltable th { white-space: nowrap; }
+.rltable td:nth-child(5) { white-space: normal; min-width: 140px; }
+.rltable tr.off td { opacity: .6; }
+.rlcode { display: inline-block; max-width: 340px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.sortbtn { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; }
+.sortbtn:hover { color: var(--ink); text-decoration: underline; }
+.chip.hand { background: transparent; border: 1px dashed var(--axis); color: var(--ink2); }
+.rl-pager { margin-top: 10px; gap: 8px; }
+.rl-pager button:disabled { opacity: .45; cursor: default; }
+.rlhits { margin: 4px 0 10px; padding-left: 18px; }
+.rlhits li { margin: 3px 0; }
+dialog#rl-edit { width: min(640px, calc(100vw - 24px)); padding: 16px 18px; border: 1px solid var(--axis); border-radius: 12px; background: var(--surface); color: var(--ink); }
+dialog#rl-edit::backdrop { background: rgba(0,0,0,.5); }
+.rle-grid { margin: 8px 0 10px; }
+.rle-groups { border: 0; padding: 0; margin: 0; }
+.rle-groups label { display: inline-block; margin-right: 12px; }
+#rle-hand { border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+.rl-bar input[type=search] { padding: 6px 8px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; min-width: 220px; }
+#rl-edit input[type=checkbox] { width: auto; margin: 0 6px 0 0; }
+#rl-edit .alrow, .rle-groups label { display: inline-flex; align-items: center; gap: 2px; margin-right: 12px; }
+#rl-edit .feedform input[type=text], #rl-edit input[readonly] { width: 100%; }
+#rl-edit select, #rl-edit input[type=text] { padding: 6px 8px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+#rl-edit input[readonly] { background: var(--surface2); color: var(--ink2); }

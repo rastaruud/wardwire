@@ -209,12 +209,14 @@ Then uncomment the line `- /opt/wardwire/config:/config:ro` in the stack file an
 Each file in the folder overrides the default file of the same name. Restart the container after changes; the configuration is read at start.
 `docker exec wardwire python -m wardwire check` shows which feed URLs are reachable from docker01.
 
-## Pi-hole rules (0.16.0)
+## Pi-hole rules (0.16.0, list and editor 0.17.0)
 
 The **Rules** tab writes allow and block rules into Pi-hole through its API (exact and regex). Needs the Pi-hole connection (Settings → Connections). Whether an app password may write domain rules on every Pi-hole v6 setup is not verified; if saving fails (for example HTTP 403) the reason is shown in the result line.
 
 - Input **Domain or TLD** writes the regex `(\.|^)domain$` (covers the domain and all subdomains). **Exact** covers only the name itself. **Raw regex** takes a POSIX extended regex as Pi-hole understands it.
-- Rules carry the comment `wardwire`. Only those are listed, changed or removed by wardwire.
+- Rules created in wardwire carry the comment `wardwire`. The list below the form shows **all** rules of all Pi-holes (10, 25 or 100 per page, search, filters, sort). Rules made by hand can be edited or deleted too, after a confirmation; the rule text is read-only (delete and add a new rule to change it).
+- Editable: enabled, groups, comment, action (Allow/Block) and match (Exact/Regex). Hand-made rules keep their own comment and stay untagged.
+- The Overview Lookup lists the matching Pi-hole rules (admins) with a link to the Rules tab. Regex matching there is approximate.
 - Regex blocks and top-level-domain blocks ask for confirmation and show the queries of the last 24 h / 30 days.
 - Example: block `.microsoft` (TLD) and allow `cloud.microsoft` so Teams keeps working. Allow rules win in Pi-hole.
 

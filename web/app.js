@@ -359,7 +359,12 @@
     if (r.type === "ip" && r.geo && (r.geo.cc || r.geo.asn)) {
       h += `<p class="small muted">Location: ${esc((geoNames && geoNames.names[r.geo.cc]) || r.geo.cc || "?")} · Network: ${r.geo.asn ? "AS" + esc(r.geo.asn) : "?"} ${esc(r.geo.org || "")}</p>`;
     }
-    if (r.pihole_rule) h += `<p class="small ${r.pihole_rule.type === "allow" ? "ok" : "warn"}"><b aria-hidden="true">${r.pihole_rule.type === "allow" ? "✓" : "✕"}</b> A Pi-hole rule managed by wardwire covers this name: <b>${r.pihole_rule.type === "allow" ? "allow" : "block"}</b> <code>${esc(r.pihole_rule.value)}</code> (${esc(r.pihole_rule.mode)}). Pi-hole applies allow rules before blocklists.</p>`;
+    if (r.pihole_rule && !Array.isArray(r.pihole_rules)) h += `<p class="small ${r.pihole_rule.type === "allow" ? "ok" : "warn"}"><b aria-hidden="true">${r.pihole_rule.type === "allow" ? "✓" : "✕"}</b> A Pi-hole rule managed by wardwire covers this name: <b>${r.pihole_rule.type === "allow" ? "allow" : "block"}</b> <code>${esc(r.pihole_rule.value)}</code> (${esc(r.pihole_rule.mode)}). Pi-hole applies allow rules before blocklists.</p>`;
+    if (r.pihole_rules && r.pihole_rules.length) {
+      h += `<div class="small"><b>Pi-hole rules that match this name</b> <span class="muted">(regex matching is approximate; Pi-hole applies allow rules before blocklists)</span><ul class="rlhits">${r.pihole_rules.map((x) =>
+        `<li class="${x.type === "allow" ? "ok" : "warn"}"><b aria-hidden="true">${x.type === "allow" ? "✓" : "✕"}</b> ${x.type === "allow" ? "Allow" : "Block"} · ${esc(x.kind)} <code>${esc(x.domain)}</code>${x.enabled ? "" : ' <span class="muted">(disabled)</span>'} <span class="muted">· ${x.ours ? "wardwire" : "made by hand"}${x.comment ? " · " + esc(x.comment.replace(/^wardwire:?\s*/, "")) : ""} · on ${esc(x.on.join(" + "))}</span> <a href="#rules" data-gorule="${esc(x.domain)}">Open in Rules</a></li>`).join("")}</ul></div>`;
+    }
+    else if (Array.isArray(r.pihole_rules)) h += `<p class="small muted">No Pi-hole rule (allow or block) matches this name.</p>`;
     if (r.via) h += `<p class="small muted">Covered by the wildcard entry <code>||${esc(r.via)}^</code>: Pi-hole blocks this name and all of its subdomains.</p>`;
     h += explainHtml(r);
     window.__lk = r;

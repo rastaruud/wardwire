@@ -1,5 +1,5 @@
 "use strict";
-// 0.16.0: Pi-hole rules (allow/block, exact/regex) written through the Pi-hole API, tagged "wardwire".
+// 0.16.0/0.17.0: Pi-hole rules (allow/block, exact/regex) written through the Pi-hole API, tagged "wardwire".
 (() => {
   const { $, esc, fmt } = window.WW;
   async function api(path, body) {
@@ -19,8 +19,14 @@
     return Object.entries(res || {}).map(([n, v]) => `${n}: ${v}`).join(" · ");
   }
 
-  async function load() {
-    try { DATA = await api("/api/rules"); } catch (e) { $("rl-sub").textContent = e.message; return; }
+  // ---- 0.17.0: one merged list of all rules of both Pi-holes, edited from here
+  const SIZES = [10, 25, 100];
+  let SORT = { key: "domain", dir: 1 }, PAGE = 1, SIZE = 25, VIEW = [], CUR = null, BLOCKOK = false, WANTQ = null;
+  try { const v = +localStorage.getItem("ww-rules-size"); if (SIZES.includes(v)) SIZE = v; } catch {}
+  $("rl-size").value = String(SIZE);
+
+  async function load(refresh) {
+    try { DATA = await api("/api/rules" + (refresh ? "?refresh=1" : "")); } catch (e) { $("rl-sub").textContent = e.message; return; }
     if (!DATA.enabled) {
       $("rl-sub").textContent = "Pi-hole is not connected (Settings → Connections).";
       $("rl-table").innerHTML = "";
@@ -32,35 +38,134 @@
     const ns = $("rl-node");
     const cur = ns.value;
     ns.innerHTML = `<option value="all">all</option>` + Object.keys(DATA.nodes).map((n) => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
+    if (WANTQ !== null) { $("rl-q").value = WANTQ; WANTQ = null; for (const id of ["rl-f-type", "rl-f-kind", "rl-f-by", "rl-f-st"]) $(id).value = ""; PAGE = 1; }
     render();
   }
 
-  function render() {
-    const rows = [];
-    let foreign = 0;
-    for (const [node, v] of Object.entries(DATA.nodes)) {
-      if (!v.online) { rows.push(`<tr><td>${esc(node)}</td><td colspan="5" class="warn">offline: ${esc(v.error || "")}</td></tr>`); continue; }
-      foreign += v.foreign || 0;
-      for (const r of v.rules) rows.push(`<tr><td>${esc(node)}</td><td>${esc(TYPE[r.type] || r.type)}</td><td>${esc(r.kind)}</td><td><code>${esc(r.domain)}</code></td><td>${r.enabled ? "" : "<span class=\"muted\">disabled</span>"}${esc((r.comment || "").replace(/^wardwire:?\s*/, ""))}</td>
-        <td><button class="btn ghost small" data-rm="${esc(node)}|${esc(r.type)}|${esc(r.kind)}|${esc(r.domain)}" type="button">Remove</button></td></tr>`);
-    }
-    $("rl-table").innerHTML = rows.length
-      ? `<thead><tr><th>Pi-hole</th><th>Action</th><th>Kind</th><th>Rule</th><th>Note</th><th></th></tr></thead><tbody>${rows.join("")}</tbody>`
-      : `<tbody><tr><td class="muted">No wardwire rules yet.</td></tr></tbody>`;
-    $("rl-sub").textContent = foreign ? `${fmt(foreign)} more rule(s) made by hand in Pi-hole are not shown and never changed.` : "Only rules tagged wardwire are shown.";
-    for (const b of $("rl-table").querySelectorAll("[data-rm]")) b.addEventListener("click", () => remove(b.dataset.rm));
+  function filtered() {
+    const m = DATA.merged || { rules: [] };
+    const q = $("rl-q").value.trim().toLowerCase();
+    const ft = $("rl-f-type").value, fk = $("rl-f-kind").value, fb = $("rl-f-by").value, fs = $("rl-f-st").value;
+    let rows = m.rules.filter((r) => (!ft || r.type === ft) && (!fk || r.kind === fk) && (!fb || (fb === "ours") === r.ours)
+      && (!fs || (fs === "on" ? r.enabled : fs === "off" ? !r.enabled : r.drift))
+      && (!q || r.domain.toLowerCase().includes(q) || (r.comment || "").toLowerCase().includes(q) || r.groups.join(" ").toLowerCase().includes(q)));
+    const k = SORT.key;
+    rows = rows.slice().sort((a, b) => {
+      const x = k === "enabled" ? +a.enabled : String(a[k] ?? "").toLowerCase(), y = k === "enabled" ? +b.enabled : String(b[k] ?? "").toLowerCase();
+      return (x < y ? -1 : x > y ? 1 : 0) * SORT.dir;
+    });
+    return rows;
   }
 
-  async function remove(key) {
-    const [node, type, kind, domain] = key.split("|");
-    if (!confirm(`Remove the ${TYPE[type] || type} rule ${domain} from ${node}?`)) return;
-    const mode = kind === "exact" ? "exact" : "regex";
-    try {
-      const j = await api("/api/rules", { op: "remove", type, mode, value: domain, node });
-      $("rl-result").textContent = resultText(j.result);
-    } catch (e) { $("rl-result").textContent = e.message; }
-    load();
+  function onCell(r, nodes) {
+    if (!nodes.length) return "";
+    const only = r.on.length === nodes.length ? "all" : r.on.join(", ") + " only";
+    return `${esc(only)}${r.drift ? ` <span class="warn" title="${esc(r.drift_why)}"><b aria-hidden="true">!</b> differs</span>` : ""}`;
   }
+
+  function render() {
+    const m = DATA.merged || { rules: [], nodes: [], offline: [] };
+    const rows = filtered();
+    const pages = Math.max(1, Math.ceil(rows.length / SIZE));
+    PAGE = Math.min(Math.max(1, PAGE), pages);
+    VIEW = rows.slice((PAGE - 1) * SIZE, PAGE * SIZE);
+    const th = (key, label) => `<th><button class="sortbtn" data-sort="${key}" type="button" aria-label="Sort by ${label}">${label}${SORT.key === key ? (SORT.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
+    $("rl-table").innerHTML = `<thead><tr>${th("domain", "Rule")}${th("type", "Action")}${th("kind", "Match")}<th>Groups</th><th>Comment</th><th>On</th>${th("enabled", "Status")}<th></th></tr></thead><tbody>${
+      VIEW.map((r, i) => `<tr${r.enabled ? "" : ' class="off"'}>
+        <td><code class="rlcode" title="${esc(r.domain)}">${esc(r.domain)}</code></td>
+        <td>${r.type === "allow" ? '<span class="ok"><b aria-hidden="true">✓</b> Allow</span>' : '<span class="crit"><b aria-hidden="true">✕</b> Block</span>'}</td>
+        <td>${esc(r.kind)}</td><td class="small">${esc(r.groups.join(", "))}</td>
+        <td class="small">${esc((r.comment || "").replace(/^wardwire:?\s*/, ""))} ${r.ours ? '<span class="chip">wardwire</span>' : '<span class="chip hand">by hand</span>'}</td>
+        <td class="small">${onCell(r, m.nodes)}</td>
+        <td><button class="btn ghost tiny" data-tg="${i}" type="button">${r.enabled ? "Enabled" : "Disabled"}</button></td>
+        <td><button class="btn ghost small" data-ed="${i}" type="button">Edit</button></td></tr>`).join("") ||
+      `<tr><td colspan="8" class="muted">${m.rules.length ? "No rules match the filter." : "No rules."}</td></tr>`}</tbody>`;
+    const from = rows.length ? (PAGE - 1) * SIZE + 1 : 0, to = Math.min(PAGE * SIZE, rows.length);
+    $("rl-count").textContent = `Showing ${fmt(from)} to ${fmt(to)} of ${fmt(rows.length)} rules` + (rows.length !== m.rules.length ? ` (filtered from ${fmt(m.rules.length)})` : "");
+    $("rl-page").textContent = `Page ${PAGE} of ${pages}`;
+    $("rl-first").disabled = $("rl-prev").disabled = PAGE <= 1;
+    $("rl-next").disabled = $("rl-last").disabled = PAGE >= pages;
+    const off = (m.offline || []).map((o) => `${o.node} offline (${o.error})`);
+    const hand = m.rules.filter((r) => !r.ours).length, drift = m.rules.filter((r) => r.drift).length;
+    $("rl-sub").innerHTML = `${fmt(m.rules.length)} rules on ${esc((m.nodes || []).join(" and ") || "no Pi-hole")}; ${fmt(hand)} made by hand.${drift ? ` <span class="warn"><b aria-hidden="true">!</b> ${fmt(drift)} differ between the Pi-holes (filter: Show → Differs).</span>` : ""}${off.length ? ` <span class="warn"><b aria-hidden="true">!</b> ${esc(off.join("; "))}</span>` : ""}`;
+    for (const b of $("rl-table").querySelectorAll("[data-sort]")) b.addEventListener("click", () => { SORT = { key: b.dataset.sort, dir: SORT.key === b.dataset.sort ? -SORT.dir : 1 }; render(); });
+    for (const b of $("rl-table").querySelectorAll("[data-ed]")) b.addEventListener("click", () => openEdit(VIEW[+b.dataset.ed]));
+    for (const b of $("rl-table").querySelectorAll("[data-tg]")) b.addEventListener("click", () => quickToggle(VIEW[+b.dataset.tg]));
+  }
+
+  async function quickToggle(r) {
+    if (!r.ours && !confirm(`This rule was made by hand in Pi-hole:\n${r.domain}\n\n${r.enabled ? "Disable" : "Enable"} it on all Pi-holes?`)) return;
+    try {
+      const j = await api("/api/rules", { op: "update", type: r.type, kind: r.kind, domain: r.domain, node: "all", enabled: !r.enabled, confirmed: !r.ours });
+      if (j.needs_confirm) { if (!confirm(`Enable the block rule ${r.domain}?`)) return; await api("/api/rules", { op: "update", type: r.type, kind: r.kind, domain: r.domain, node: "all", enabled: !r.enabled, confirmed: true }); }
+    } catch (e) { alert(e.message); }
+    load(true);
+  }
+
+  // ---- edit dialog
+  function openEdit(r) {
+    CUR = r; BLOCKOK = false;
+    $("rle-where").textContent = `On ${r.on.join(" and ")}. Changes go to the Pi-hole selected below.`;
+    $("rle-domain").value = r.domain;
+    $("rle-type").value = r.type; $("rle-kind").value = r.kind;
+    $("rle-comment").value = r.ours ? (r.comment || "").replace(/^wardwire:?\s*/, "") : (r.comment || "");
+    $("rle-enabled").checked = r.enabled;
+    $("rle-groups").innerHTML = DATA.groups.map((g) => `<label class="alrow"><input type="checkbox" value="${esc(g)}" ${r.groups.includes(g) ? "checked" : ""}> ${esc(g)}</label>`).join(" ");
+    $("rle-node").innerHTML = `<option value="all">all (${esc(r.on.join(" + "))})</option>` + r.on.map((n) => `<option>${esc(n)}</option>`).join("");
+    $("rle-hand").hidden = r.ours; $("rle-ok").checked = false;
+    $("rle-note").hidden = true; $("rle-result").textContent = "";
+    $("rle-title").textContent = r.ours ? "Edit rule (created by wardwire)" : "Edit rule (made by hand)";
+    $("rl-edit").showModal();
+  }
+  function kindNote() {
+    const r = CUR; if (!r) return;
+    const nt = $("rle-type").value, nk = $("rle-kind").value, n = $("rle-note");
+    const msgs = [];
+    if (nk !== r.kind) msgs.push(`The text stays as it is and is now used as ${nk === "regex" ? "a regular expression" : "an exact domain"}. Check that it still means what you want.`);
+    if (nt !== r.type) msgs.push(nt === "deny" ? "This rule will now block instead of allow." : "This rule will now allow instead of block.");
+    n.hidden = !msgs.length; n.textContent = msgs.join(" ");
+  }
+  async function saveEdit() {
+    const r = CUR; if (!r) return;
+    if (!r.ours && !$("rle-ok").checked) { $("rle-result").textContent = "Tick the box to confirm that this rule was made by hand."; return; }
+    const groups = [...$("rle-groups").querySelectorAll("input:checked")].map((i) => i.value);
+    if (!groups.length) { $("rle-result").textContent = "Choose at least one group."; return; }
+    const b = { op: "update", type: r.type, kind: r.kind, domain: r.domain, node: $("rle-node").value, enabled: $("rle-enabled").checked, comment: $("rle-comment").value, groups,
+                new_type: $("rle-type").value, new_kind: $("rle-kind").value, confirmed: !r.ours || BLOCKOK };
+    $("rle-result").textContent = "Working…";
+    try {
+      let j = await api("/api/rules", b);
+      if (j.needs_confirm) {
+        BLOCKOK = true;
+        $("rle-result").textContent = "This makes a regex block rule. Click Save again to confirm.";
+        return;
+      }
+      $("rle-result").textContent = (j.ok ? "Saved. " : "Failed. ") + resultText(j.result);
+      if (j.ok) { setTimeout(() => $("rl-edit").close(), 700); load(true); } else load(true);
+    } catch (e) { $("rle-result").textContent = e.message; }
+  }
+  async function deleteEdit() {
+    const r = CUR; if (!r) return;
+    if (!r.ours && !$("rle-ok").checked) { $("rle-result").textContent = "Tick the box to confirm that this rule was made by hand."; return; }
+    const node = $("rle-node").value;
+    if (!confirm(`Delete the ${TYPE[r.type] || r.type} rule\n${r.domain}\nfrom ${node === "all" ? r.on.join(" and ") : node}?\n\nwardwire cannot undo this.`)) return;
+    try {
+      const j = await api("/api/rules", { op: "delete", type: r.type, kind: r.kind, domain: r.domain, node, confirmed: true });
+      $("rle-result").textContent = (j.ok ? "Deleted. " : "Failed. ") + resultText(j.result);
+      if (j.ok) { setTimeout(() => $("rl-edit").close(), 700); }
+    } catch (e) { $("rle-result").textContent = e.message; }
+    load(true);
+  }
+  $("rle-type").addEventListener("change", kindNote); $("rle-kind").addEventListener("change", kindNote);
+  $("rle-save").addEventListener("click", saveEdit); $("rle-del").addEventListener("click", deleteEdit);
+  $("rle-cancel").addEventListener("click", () => $("rl-edit").close());
+  // list controls
+  for (const id of ["rl-q", "rl-f-type", "rl-f-kind", "rl-f-by", "rl-f-st"]) $(id).addEventListener(id === "rl-q" ? "input" : "change", () => { PAGE = 1; if (DATA) render(); });
+  $("rl-size").addEventListener("change", () => { SIZE = +$("rl-size").value; PAGE = 1; try { localStorage.setItem("ww-rules-size", String(SIZE)); } catch {} if (DATA) render(); });
+  $("rl-first").addEventListener("click", () => { PAGE = 1; render(); }); $("rl-prev").addEventListener("click", () => { PAGE--; render(); });
+  $("rl-next").addEventListener("click", () => { PAGE++; render(); }); $("rl-last").addEventListener("click", () => { PAGE = 1e9; render(); });
+  // link from the Overview lookup: open this tab with the search filled in
+  window.WW.openRules = (q) => { WANTQ = String(q || ""); if (location.hash === "#rules") load(); else location.hash = "#rules"; };
 
   function body() {
     return { op: "add", type: $("rl-type").value, mode: $("rl-mode").value, value: $("rl-value").value, node: $("rl-node").value,
@@ -98,9 +203,13 @@
       $("rl-result").textContent = (j.ok ? "Done. " : "Failed. ") + resultText(j.result);
       if (j.ok) $("rl-value").value = "";
     } catch (e) { $("rl-result").textContent = e.message; }
-    load();
+    load(true);
   }
 
   $("rl-form").addEventListener("submit", (ev) => { ev.preventDefault(); $("rl-confirm").hidden = true; submit(body()); });
   document.addEventListener("ww:tab", (e) => { if (e.detail === "rules") load(); });
+  document.addEventListener("click", (e) => {                       // links in the Overview lookup
+    const a = e.target.closest("[data-gorule]");
+    if (a) { e.preventDefault(); window.WW.openRules(a.dataset.gorule); }
+  });
 })();

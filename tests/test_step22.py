@@ -15,6 +15,7 @@ class FakePihole(http.server.BaseHTTPRequestHandler):
     domains: list = []
     queries: list = []          # (domain, age_seconds)
     retention = 91
+    move_ok = True              # 0.17.0: does the fake accept a type/kind move by PUT?
 
     def log_message(self, *a):
         pass
@@ -40,6 +41,22 @@ class FakePihole(http.server.BaseHTTPRequestHandler):
                 self.domains.append({"id": len(self.domains) + 1, "type": m[1], "kind": m[2], "domain": d,
                                      "comment": b.get("comment"), "groups": b.get("groups", [0]), "enabled": True})
             return self._send(201, {"processed": {"success": [{"item": d} for d in b["domain"]], "errors": []}})
+        self._send(404, {})
+
+    def do_PUT(self):  # noqa: N802
+        m = re.match(r"^/api/domains/(allow|deny)/(exact|regex)/(.+)$", self.path)
+        if not m:
+            return self._send(404, {})
+        dom = urllib.parse.unquote(m[3])
+        b = self._body()
+        for d in self.domains:
+            if d["type"] == m[1] and d["kind"] == m[2] and d["domain"] == dom:
+                for k in ("comment", "groups", "enabled"):
+                    if k in b:
+                        d[k] = b[k]
+                if self.move_ok:
+                    d["type"], d["kind"] = b.get("type", d["type"]), b.get("kind", d["kind"])
+                return self._send(200, {"processed": {"success": [{"item": dom}], "errors": []}})
         self._send(404, {})
 
     def do_DELETE(self):  # noqa: N802
@@ -80,6 +97,7 @@ def pihole():
     FakePihole.queries = [("teams.cloud.microsoft", 100), ("a.cloud.microsoft", 3 * 86400), ("cloud.microsoft", 40 * 86400),
                           ("example.org", 50), ("x.microsoft", 2 * 86400)]
     FakePihole.retention = 91
+    FakePihole.move_ok = True
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakePihole)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}"

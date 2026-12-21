@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.1
+- **New desktop layout: the menu is a sidebar on the left** (screens wider than 700 px), grouped as Overview, Watch (Pi-hole, Logs), Block (Feeds, Lists, Rules) and Configure (Settings). The logo moved into the sidebar. "Collapse menu" at the bottom shrinks it to an icon rail; the choice is remembered in the browser.
+- **The Customize button only shows on the Overview** (at the bottom of the sidebar). Its panel closes when you leave the Overview.
+- **Phones are unchanged** (bottom bar and Menu sheet). The Rules tab, which appeared in the phone's bottom bar with 0.16.0 and had no icon, is back in the Menu sheet only, like Lists, Logs and Settings.
+- The Rules form uses the same form layout as the feed form.
+
 ## 0.16.0
 - **New "Rules" tab: Pi-hole domain rules from wardwire.** Allow or block a domain in Pi-hole (exact or regex rules) without opening Pi-hole. Type a plain domain and wardwire writes the regex `(\.|^)domain$` for you; a second input mode takes a raw regex, a third an exact domain only. Rules are written to the chosen Pi-hole(s) (default: all) and to the chosen group(s) (default: Default).
 - **Only wardwire's own rules are touched.** Every rule gets the comment `wardwire` (plus your note). Rules made by hand in Pi-hole are counted but never changed or deleted; an identical hand-made rule is left alone and reported.

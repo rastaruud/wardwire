@@ -21,16 +21,21 @@
   <button id="theme" class="btn ghost" title="Switch light/dark" aria-label="Switch colour scheme"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.500" fill="none" stroke="currentColor" stroke-width="1.500"/><path d="M8 1.500a6.500 6.500 0 0 1 0 13Z" fill="currentColor"/></svg></button>
 </header>
 <nav class="tabs" id="tabs" aria-label="Sections">
-  <a href="#overview" data-tab="overview"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/></svg><span>Overview</span></a>
-  <a href="#pihole" data-tab="pihole"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Pi-hole</span></a>
-  <a href="#feeds" data-tab="feeds"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".6"/><circle cx="3" cy="12" r=".6"/><circle cx="3" cy="19" r=".6"/></svg><span>Feeds</span></a>
-  <a href="#lists" data-tab="lists">Lists</a>
-  <a href="#rules" data-tab="rules" data-admin>Rules</a>
-  <a href="#logs" data-tab="logs" data-admin>Logs</a>
-  <a href="#settings" data-tab="settings">Settings</a>
+  <a class="brandbox" href="#overview" title="wardwire"><img src="/static/logo.svg" width="26" height="26" alt=""><span>wardwire</span></a>
+  <a href="#overview" data-tab="overview" title="Overview"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/></svg><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/></svg><span>Overview</span></a>
+  <div class="grp">Watch</div>
+  <a href="#pihole" data-tab="pihole" title="Pi-hole"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Pi-hole</span></a>
+  <a href="#logs" data-tab="logs" data-admin title="Logs"><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l4 4-4 4"/><path d="M11 18h8"/></svg><span>Logs</span></a>
+  <div class="grp">Block</div>
+  <a href="#feeds" data-tab="feeds" title="Feeds"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".6"/><circle cx="3" cy="12" r=".6"/><circle cx="3" cy="19" r=".6"/></svg><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/></svg><span>Feeds</span></a>
+  <a href="#lists" data-tab="lists" title="Lists"><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span>Lists</span></a>
+  <a href="#rules" data-tab="rules" data-admin title="Rules"><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Rules</span></a>
+  <div class="grp">Configure</div>
+  <a href="#settings" data-tab="settings" title="Settings"><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span>Settings</span></a>
   <span class="spacer"></span>
   <button id="menubtn" class="menubtn" type="button" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
   <button id="customize" class="btn ghost" type="button" aria-haspopup="dialog" aria-expanded="false">Customize</button>
+  <button id="navtoggle" class="colbtn" type="button" aria-label="Collapse menu" aria-expanded="true"><svg class="ic2" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Collapse menu</span></button>
 </nav>
 <div id="menubackdrop" hidden></div>
 <div id="menusheet" role="dialog" aria-label="Menu" hidden>
@@ -211,7 +216,7 @@
     <section class="card" data-admin>
       <h2>Pi-hole rules</h2>
       <p class="muted small">Allow or block domains directly in Pi-hole (exact and regex rules). wardwire tags its rules with <code>wardwire</code> and only ever changes or deletes those. Rules you made by hand are never touched. A plain domain also covers its subdomains; the regex is generated for you.</p>
-      <form id="rl-form" class="ffform" autocomplete="off">
+      <form id="rl-form" class="feedform" autocomplete="off">
         <label class="field">Action<select id="rl-type"><option value="allow">Allow</option><option value="deny">Block</option></select></label>
         <label class="field">Input<select id="rl-mode"><option value="domain">Domain or TLD (with subdomains)</option><option value="exact">Exact domain only</option><option value="regex">Raw regex</option></select></label>
         <label class="field wideurl">Value<input id="rl-value" type="text" placeholder="cloud.microsoft" spellcheck="false" maxlength="500"></label>

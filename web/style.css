@@ -392,3 +392,43 @@ select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
 .sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--ink2); }
 .sw.c1 { background: var(--c1); } .sw.c2 { background: var(--c2); }
 .sw.dash { background: repeating-linear-gradient(90deg, var(--ink2) 0 4px, transparent 4px 7px); }
+
+/* ---- 0.16.1: desktop navigation as a left sidebar (phones keep the bottom bar) ---- */
+.tabs .brandbox, .tabs .grp, .tabs .colbtn, .tabs .ic2 { display: none; }
+@media (min-width: 701px) {
+  body { --sbw: 232px; display: grid; grid-template-columns: var(--sbw) minmax(0, 1fr); grid-template-rows: auto 1fr auto; min-height: 100vh; }
+  body.navmin { --sbw: 72px; }
+  body > .tabs { grid-column: 1; grid-row: 1 / span 3; position: sticky; top: 0; height: 100vh; flex-direction: column; align-items: stretch; gap: 2px;
+    padding: 14px 10px; overflow-x: hidden; overflow-y: auto; border-bottom: 0; border-right: 1px solid var(--border); background: var(--surface); }
+  body > .top { grid-column: 2; grid-row: 1; }
+  body > main { grid-column: 2; grid-row: 2; width: 100%; }
+  body > footer { grid-column: 2; grid-row: 3; }
+  .top .brand { display: none; }
+  .tabs .spacer { flex: 1; }
+  .tabs .brandbox { display: flex; align-items: center; gap: 10px; padding: 4px 12px 14px; font-weight: 700; font-size: 17px; color: var(--ink); text-decoration: none; border: 0; }
+  .tabs .grp { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink2); padding: 14px 12px 4px; }
+  .tabs a[data-tab] { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; border-bottom: 0; }
+  .tabs a[data-tab]:hover { background: var(--surface2); }
+  .tabs a[data-tab][aria-current="page"] { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--ink); box-shadow: inset 3px 0 0 var(--accent); }
+  .tabs a .ic { display: none; }
+  .tabs a .ic2 { display: block; flex: none; width: 20px; height: 20px; }
+  .tabs .colbtn { display: flex; align-items: center; gap: 8px; margin: 8px 4px 0; padding: 8px; font: inherit; font-size: 12px; color: var(--ink2); background: none; border: 0; border-radius: 8px; cursor: pointer; text-align: left; }
+  .tabs .colbtn:hover { background: var(--surface2); color: var(--ink); }
+  .tabs .colbtn .ic2 { display: block; width: 16px; height: 16px; }
+  body:not([data-tab="overview"]) #customize { display: none; }
+  #customize { margin: 0 0 0 0; }
+  .custpanel { left: calc(var(--sbw) + 12px); right: auto; top: auto; bottom: 64px; }
+  /* collapsed: icons only (the title attribute shows the name) */
+  body.navmin .tabs { padding: 14px 8px; }
+  body.navmin .tabs .brandbox { justify-content: center; padding: 4px 0 14px; }
+  body.navmin .tabs .brandbox span, body.navmin .tabs .grp, body.navmin .tabs a[data-tab] span, body.navmin .tabs .colbtn span { display: none; }
+  body.navmin .tabs a[data-tab] { justify-content: center; padding: 10px 0; }
+  body.navmin .tabs a[data-tab][aria-current="page"] { box-shadow: none; }
+  body.navmin .tabs .colbtn { justify-content: center; margin: 8px 0 0; }
+  body.navmin .tabs .colbtn .ic2 { transform: rotate(180deg); }
+  body.navmin #customize { font-size: 0; padding: 8px 0; }
+  body.navmin #customize::after { content: "\2699"; font-size: 16px; }
+}
+@media (max-width: 700px) {
+  .tabs a[data-tab="rules"] { display: none; }              /* reachable through the Menu sheet, like Lists, Logs and Settings */
+}

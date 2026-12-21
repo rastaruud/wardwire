@@ -445,11 +445,21 @@
     if (wantLookup || !TABS.includes(name)) name = "overview";
     for (const p of document.querySelectorAll(".panel")) p.hidden = p.dataset.panel !== name;
     for (const a of document.querySelectorAll("#tabs a")) { if (a.dataset.tab === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+    document.body.dataset.tab = name;
+    { const cp = document.getElementById("custpanel"); if (cp && name !== "overview") { cp.hidden = true; const cb = document.getElementById("customize"); if (cb) cb.setAttribute("aria-expanded", "false"); } }
     document.title = `wardwire · ${name[0].toUpperCase()}${name.slice(1)}`;
     document.dispatchEvent(new CustomEvent("ww:tab", { detail: name }));
     if (name === "overview" && D) renderMap().catch(() => {});
     if (wantLookup) setTimeout(() => $("q").focus(), 50);
   }
+  function setNavMin(min, save) {
+    document.body.classList.toggle("navmin", min);
+    const b = document.getElementById("navtoggle");
+    if (b) { b.setAttribute("aria-expanded", String(!min)); b.setAttribute("aria-label", min ? "Expand menu" : "Collapse menu"); b.title = min ? "Expand menu" : "Collapse menu"; }
+    if (save) { try { localStorage.setItem("ww-navmin", min ? "1" : "0"); } catch {} }
+  }
+  try { setNavMin(localStorage.getItem("ww-navmin") === "1", false); } catch {}
+  { const nt = document.getElementById("navtoggle"); if (nt) nt.addEventListener("click", () => setNavMin(!document.body.classList.contains("navmin"), true)); }
   addEventListener("hashchange", showTab);
 
   $("palette").value = paletteName;

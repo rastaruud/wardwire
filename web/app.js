@@ -134,23 +134,51 @@
     geoNames = c; geoTopo = t;
   }
 
-  // draws a choropleth into el; cs = [{cc,count}]
-  async function drawWorld(el, cs, unit) {
+  // 0.18.0: map style (shaded = Equal Earth choropleth, bubbles, cartogram), the same for every map
+  const STYLES = ["shaded", "bubbles", "cartogram"];
+  let mapStyle = "shaded";
+  try { const m = localStorage.getItem("ww-mapstyle"); if (STYLES.includes(m)) mapStyle = m; } catch {}
+
+  // draws a map into el; cs = [{cc,count}]; kind ("ips" | "dns") tells the click panel what is behind a country
+  async function drawWorld(el, cs, unit, kind) {
     await ensureGeoAssets();
     const byNum = {};
     for (const c of cs) { const n = geoNames.numeric[c.cc]; if (n != null) byNum[n] = c; }
     const alpha = Object.fromEntries(Object.entries(geoNames.numeric).map(([a, n]) => [n, a]));
     const feats = topojson.feature(geoTopo, geoTopo.objects.countries).features.filter((f) => +f.id !== 10);
-    const proj = d3.geoNaturalEarth1().fitExtent([[2, 2], [958, 478]], { type: "Sphere" });
+    const proj = d3.geoEqualEarth().fitExtent([[6, 6], [954, 474]], { type: "Sphere" });
     const path = d3.geoPath(proj);
     const max = Math.max(1, ...cs.map((c) => c.count));
-    el.innerHTML = `<svg viewBox="0 0 960 480" role="img" aria-label="World map: ${esc(unit)} by country">${
-      feats.map((f) => {
+    const nameOf = (f) => (geoNames.names[alpha[+f.id]]) || (f.properties && f.properties.name) || "";
+    const attrs = (cc, name, c) => `data-cc="${esc(cc)}" tabindex="0" role="button" aria-label="${esc(name)}: ${fmt(c.count)} ${esc(unit)}, open details" data-tip="${esc(name)}: ${fmt(c.count)} ${esc(unit)}"`;
+    let body = "";
+    if (mapStyle === "shaded") {
+      body = feats.map((f) => {
         const c = byNum[+f.id];
-        const name = (geoNames.names[alpha[+f.id]]) || (f.properties && f.properties.name) || "";
         if (!c) return `<path d="${path(f)}" fill="var(--nodata)"/>`;
-        return `<path class="has" d="${path(f)}" fill="${ramp(Math.sqrt(c.count / max))}" data-tip="${esc(name)}: ${fmt(c.count)} ${esc(unit)}"/>`;
-      }).join("")}</svg>`;
+        return `<path class="has cc" d="${path(f)}" fill="${ramp(Math.sqrt(c.count / max))}" ${attrs(alpha[+f.id], nameOf(f), c)}/>`;
+      }).join("");
+    } else {
+      const base = feats.map((f) => `<path d="${path(f)}" fill="var(--nodata)" fill-opacity="${mapStyle === "bubbles" ? 1 : .55}"/>`).join("");
+      const r = d3.scaleSqrt().domain([0, max]).range([3, mapStyle === "bubbles" ? 34 : 46]);
+      const nodes = [];
+      for (const f of feats) {
+        const c = byNum[+f.id]; if (!c) continue;
+        const [x, y] = proj(d3.geoCentroid(f));
+        if (!isFinite(x) || !isFinite(y)) continue;
+        nodes.push({ f, c, x, y, x0: x, y0: y, r: r(c.count) });
+      }
+      if (mapStyle === "cartogram") {                          // Dorling: circles sized by count, kept near their country
+        const sim = d3.forceSimulation(nodes).force("x", d3.forceX((n) => n.x0).strength(.25)).force("y", d3.forceY((n) => n.y0).strength(.25))
+          .force("c", d3.forceCollide((n) => n.r + 1.5)).stop();
+        for (let i = 0; i < 300; i++) sim.tick();
+      }
+      nodes.sort((a, b) => b.r - a.r);                            // small circles on top, so they stay clickable
+      const circles = nodes.map((n) => `<circle class="cc" cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${n.r.toFixed(1)}" fill="${ramp(Math.sqrt(n.c.count / max))}" fill-opacity="${mapStyle === "bubbles" ? .72 : .95}" stroke="var(--surface)" stroke-width="1" ${attrs(alpha[+n.f.id], nameOf(n.f), n.c)}/>`);
+      const labels = mapStyle === "cartogram" ? nodes.filter((n) => n.r > 15).map((n) => `<text x="${n.x.toFixed(1)}" y="${(n.y + 4).toFixed(1)}" text-anchor="middle" class="cglabel" pointer-events="none">${esc(alpha[+n.f.id])}</text>`).join("") : "";
+      body = base + circles.join("") + labels;
+    }
+    el.innerHTML = `<svg viewBox="0 0 960 480" role="group" aria-label="World map (${mapStyle}): ${esc(unit)} by country" data-kind="${esc(kind || "")}">${body}</svg>`;
   }
 
   async function renderMap() {
@@ -162,7 +190,7 @@
       ? `Most: ${(geoNames && geoNames.names[top.cc]) || top.cc} with ${fmt(top.count)}.`
       : "No geo database. The builder downloads DB-IP Lite on its next run with internet access.";
     if (!D.geo.available) { $("map").innerHTML = ""; $("maplegend").innerHTML = ""; renderCountries([]); return; }
-    await drawWorld($("map"), cs, "blocked IPs");
+    await drawWorld($("map"), cs, "blocked IPs", "ips");
     const max = Math.max(1, ...cs.map((c) => c.count));
     const stops = Array.from({ length: 6 }, (_, i) => ramp(i / 5)).join(",");
     $("maplegend").innerHTML = `<span>less</span><span class="grad" style="background:linear-gradient(90deg,${stops})"></span><span>more (up to ${fmt(max)})</span>`;
@@ -443,7 +471,7 @@
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => D && renderAll());
 
   // ---------- Tabs (hash routing)
-  const TABS = ["overview", "pihole", "feeds", "lists", "rules", "logs", "settings"];
+  const TABS = ["overview", "pihole", "radar", "feeds", "lists", "rules", "logs", "settings"];
   function showTab() {
     let name = (location.hash || "#overview").slice(1);
     const wantLookup = name === "lookup" || name === "lookupcard";       // old links: the lookup lives on the overview now
@@ -467,6 +495,16 @@
   { const nt = document.getElementById("navtoggle"); if (nt) nt.addEventListener("click", () => setNavMin(!document.body.classList.contains("navmin"), true)); }
   addEventListener("hashchange", showTab);
 
+  for (const sel of document.querySelectorAll(".mapstyle")) {
+    sel.value = mapStyle;
+    sel.addEventListener("change", (e) => {
+      mapStyle = e.target.value;
+      try { localStorage.setItem("ww-mapstyle", mapStyle); } catch {}
+      for (const o of document.querySelectorAll(".mapstyle")) o.value = mapStyle;
+      if (D) renderAll();
+      document.dispatchEvent(new Event("ww:mapstyle"));
+    });
+  }
   $("palette").value = paletteName;
   $("palette").addEventListener("change", (e) => {
     paletteName = e.target.value;
@@ -496,7 +534,7 @@
       $("status").className = "chip crit"; $("status").innerHTML = `<b>✕</b> Error while loading/rendering`;
     }
   }
-  window.WW = { drawWorld: (...a) => drawWorld(...a), names: () => geoNames, $, esc, fmt, ago, zone, bars: (...a) => bars(...a), catLabel, getData: () => D, doLookup: (q) => doLookup(q), ramp: (t) => ramp(t), isDark: () => isDark() };
+  window.WW = { geo: async () => { await ensureGeoAssets(); return { names: geoNames, topo: geoTopo }; }, drawWorld: (...a) => drawWorld(...a), names: () => geoNames, $, esc, fmt, ago, zone, bars: (...a) => bars(...a), catLabel, getData: () => D, doLookup: (q) => doLookup(q), ramp: (t) => ramp(t), isDark: () => isDark() };
   addEventListener("ww:refresh", () => load());
   showTab();
   load();

@@ -220,6 +220,9 @@ The **Rules** tab writes allow and block rules into Pi-hole through its API (exa
 - Regex blocks and top-level-domain blocks ask for confirmation and show the queries of the last 24 h / 30 days.
 - Example: block `.microsoft` (TLD) and allow `cloud.microsoft` so Teams keeps working. Allow rules win in Pi-hole.
 
+## Map, country panel and Radar (0.18.0)
+Maps have a style switch (Shaded, Bubbles, Cartogram). Click a country for a side panel with top domains (DNS map) or networks and feeds (IP map). The admin-only **Radar** tab replays recent Pi-hole requests (refresh once a minute) or follows them live (switch, every 10 s; the server asks a Pi-hole at most every 4 s). The log shows allowed/blocked, the list or rule behind it, and opens the rule editor. Blocked requests carry no address, so they flash at your "home" country (browser language, changeable). Nothing needs configuring.
+
 ## Own block lists (domains-socialmedia.txt)
 
 A file `block-<category>.txt` creates the list `domains-<category>.txt`. The bundled `config/block-socialmedia.txt` gives `domains-socialmedia.txt`. To change it, copy it into the mounted config folder (`/config`, see the stack file) and edit it there; the file in the config folder replaces the bundled one.

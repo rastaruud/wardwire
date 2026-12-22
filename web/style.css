@@ -430,7 +430,8 @@ select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
   body.navmin #customize::after { content: "\2699"; font-size: 16px; }
 }
 @media (max-width: 700px) {
-  .tabs a[data-tab="rules"] { display: none; }              /* reachable through the Menu sheet, like Lists, Logs and Settings */
+  .tabs a[data-tab="rules"] { display: none; }
+  .tabs a[data-tab="radar"] { display: none; }              /* reachable through the Menu sheet, like Lists, Logs and Settings */
 }
 
 /* 0.17.0: all Pi-hole rules (list, filters, editor) */
@@ -466,3 +467,31 @@ dialog#rl-ask::backdrop { background: rgba(0,0,0,.5); }
 /* 0.17.2: the buttons of the rule dialogs have one size (ghost buttons were smaller than the main button) */
 dialog#rl-ask .formbtns .btn, dialog#rl-edit .formbtns .btn { padding: 8px 14px; min-width: 104px; font-size: inherit; font-weight: 600; text-align: center; }
 dialog#rl-ask .formbtns, dialog#rl-edit .formbtns { gap: 8px; }
+
+/* 0.18.0: map styles and the country panel */
+.mapctl { margin: 0; }
+svg .cc { cursor: pointer; }
+svg .cc:hover, svg .cc:focus-visible { stroke: var(--ink); stroke-width: 1.2; outline: none; }
+.cglabel { font-size: 11px; font-weight: 700; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 2px; }
+#cpanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw); z-index: 60; background: var(--surface); color: var(--ink);
+  border-left: 1px solid var(--axis); box-shadow: -8px 0 24px rgba(0,0,0,.25); padding: 16px 18px; overflow: auto; }
+#cpanel[hidden] { display: none; }
+#cpanel h2 { margin: 0 0 2px; font-size: 18px; }
+.cprow { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.cprow code { overflow-wrap: anywhere; }
+.cprow .acts { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+.cprow .acts .btn { padding: 2px 8px; font-size: 12px; }
+.cpmsg { font-size: 12px; min-height: 1.2em; }
+/* 0.18.0 radar */
+.rd-bar { gap: 10px; align-items: end; }
+.rd-bar .field { margin: 0; flex-direction: row; display: flex; align-items: center; gap: 6px; }
+.rd-main { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 14px; }
+@media (max-width: 900px) { .rd-main { grid-template-columns: 1fr; } }
+#rd-map svg { width: 100%; height: auto; display: block; }
+.rd-cnt { display: flex; gap: 20px; } .rd-cnt div { display: grid; } .rd-cnt b { font-size: 26px; }
+.rd-tog { background: none; border: 0; color: inherit; display: flex; gap: 8px; align-items: center; cursor: pointer; padding: 0; }
+.rd-tog h2 { margin: 0; }
+.rd-feed { max-height: 460px; overflow: auto; }
+.rd-row { cursor: pointer; } .rd-row:hover, .rd-row:focus-visible { background: var(--hover, rgba(128,128,128,.12)); outline: none; }
+.rd-detail td { background: var(--surface2, rgba(128,128,128,.08)); padding: 8px 12px; }
+.rd-b td:first-child { border-left: 3px solid var(--crit); } .rd-a td:first-child { border-left: 3px solid var(--good); }

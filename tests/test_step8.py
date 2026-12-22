@@ -157,7 +157,7 @@ def test_destinations(cluster, monkeypatch, tmp_path):
     cluster.geo_dir = tmp_path
     d = cluster.destinations(force=True)
     assert d["geo"] and d["resolved"] == 2
-    assert d["countries"][0] == {"cc": "US", "count": 80, "domains": ["good.example"]}      # 40 per node x 2 nodes
+    assert d["countries"][0] == {"cc": "US", "count": 80, "domains": ["good.example"], "list": [{"domain": "good.example", "count": 80}]}      # 40 per node x 2 nodes
 
 
 # ---------------------------------------------------------------- export, replica sync

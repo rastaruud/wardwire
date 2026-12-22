@@ -13,7 +13,7 @@ def test_every_tab_is_in_the_sidebar_in_the_agreed_groups():
     nav = re.search(r'<nav class="tabs".*?</nav>', _html(), re.S).group(0)
     order = re.findall(r'data-tab="(\w+)"|class="grp">([^<]+)<', nav)
     flat = [a or b for a, b in order]
-    assert flat == ["overview", "Watch", "pihole", "logs", "Block", "feeds", "lists", "rules", "Configure", "settings"]
+    assert flat == ["overview", "Watch", "pihole", "radar", "logs", "Block", "feeds", "lists", "rules", "Configure", "settings"]
     assert 'id="navtoggle"' in nav and 'id="customize"' in nav and 'id="menubtn"' in nav
 
 

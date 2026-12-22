@@ -59,7 +59,7 @@
       return;
     }
     $("dest-sub").textContent = `${fmt(d.resolved)} of ${fmt(d.domains)} popular allowed domains resolved. Weighted by query count.`;
-    await window.WW.drawWorld($("destmap"), cs, "DNS requests");
+    await window.WW.drawWorld($("destmap"), cs, "DNS requests", "dns");
     const names = (window.WW.names() || { names: {} }).names;
     window.WW.bars($("destbars"), cs.slice(0, 8).map((c) => ({ name: names[c.cc] || c.cc, cc: c.cc, n: c.count, tip: `${names[c.cc] || c.cc}: ${fmt(c.count)} requests (${(c.domains || []).join(", ")})` })));
   }
@@ -355,7 +355,7 @@
   $("m-logout").addEventListener("click", () => { menu(false); $("logout").click(); });
   $("bell").addEventListener("click", () => { try { localStorage.setItem("ww-sub", "connections"); } catch {} });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu(false); });
-  function markMenu(tab) { const on = tab === "lists" || tab === "settings" || tab === "logs"; if (on) $("menubtn").setAttribute("aria-current", "page"); else $("menubtn").removeAttribute("aria-current"); }
+  function markMenu(tab) { const on = tab === "lists" || tab === "settings" || tab === "logs" || tab === "rules" || tab === "radar"; if (on) $("menubtn").setAttribute("aria-current", "page"); else $("menubtn").removeAttribute("aria-current"); }
   window.addEventListener("hashchange", () => markMenu(location.hash.slice(1)));
   markMenu(location.hash.slice(1));
 
@@ -365,6 +365,7 @@
     renderBanner(); renderQuarantine(); setupExport();
     renderHistory(); renderDest();
   });
+  document.addEventListener("ww:mapstyle", () => { if (D) renderDest(); });
   document.addEventListener("ww:tab", (e) => { markMenu(e.detail); if (e.detail === "settings") { pollPreview().catch(() => {}); if (isAdmin()) loadUsers().catch(() => {}); } });
   document.addEventListener("ww:connections", () => { api("/api/sync/status").then((s) => { SYNC = s; applyMode(); renderSync(); }).catch(() => {}); });
   loadMode();

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0
+- **Map styles.** All world maps (Overview "blocked IPs", "Where your clients connect") now use the Equal Earth projection and have a **Map style** switch: Shaded (default), Bubbles, Cartogram. The choice is remembered in the browser.
+- **Click a country** (mouse or keyboard) to open a side panel. DNS map: the top domains there with Look up / Block / Allow buttons (asks first). Blocked-IP map: networks and feeds behind that country.
+- **New Radar tab (admin only; phone: in the Menu).** Pulses on the map for requests your Pi-holes answered: green allowed (placed at the destination country), red blocked (flash at "home", because blocked requests have no address), yellow first contact with a country. Replay mode (default) asks once a minute; the **Live** switch asks every 10 s. The server never queries a Pi-hole more often than every 4 s.
+- **Collapsible request log** below the map: allowed or blocked, by which list or rule, client (can be hidden), Pi-hole. Click a row to edit the rule right there (the Rules editor opens), allow or block the domain, or look it up. Times in your browser's time zone.
+- The Rules dialogs now work from every tab.
+
 ## 0.17.2
 - The buttons in the Rules dialogs (OK/Cancel question, Edit rule) now have the same size; the grey Cancel button was smaller than the green one.
 

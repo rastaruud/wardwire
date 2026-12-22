@@ -25,6 +25,7 @@
   <a href="#overview" data-tab="overview" title="Overview"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/></svg><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/></svg><span>Overview</span></a>
   <div class="grp">Watch</div>
   <a href="#pihole" data-tab="pihole" title="Pi-hole"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Pi-hole</span></a>
+  <a href="#radar" data-tab="radar" data-admin title="Radar"><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/></svg><span>Radar</span></a>
   <a href="#logs" data-tab="logs" data-admin title="Logs"><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l4 4-4 4"/><path d="M11 18h8"/></svg><span>Logs</span></a>
   <div class="grp">Block</div>
   <a href="#feeds" data-tab="feeds" title="Feeds"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".6"/><circle cx="3" cy="12" r=".6"/><circle cx="3" cy="19" r=".6"/></svg><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/></svg><span>Feeds</span></a>
@@ -40,6 +41,7 @@
 <div id="menubackdrop" hidden></div>
 <div id="menusheet" role="dialog" aria-label="Menu" hidden>
   <a href="#lists" data-menu="lists">Lists</a>
+  <a href="#radar" data-menu="radar" data-admin>Radar</a>
   <a href="#rules" data-menu="rules" data-admin>Rules</a>
   <a href="#logs" data-menu="logs" data-admin>Logs</a>
   <a href="#settings" data-menu="settings">Settings</a>
@@ -74,12 +76,19 @@
             <h2 id="maptitle">Where blocked IPs are hosted</h2>
             <p class="muted small" id="mapsub"></p>
           </div>
+          <div class="inline mapctl">
+          <label class="small muted palette">Map style
+            <select class="mapstyle" aria-label="Map style">
+              <option value="shaded">Shaded</option><option value="bubbles">Bubbles</option><option value="cartogram">Cartogram</option>
+            </select>
+          </label>
           <label class="small muted palette">Map colours
             <select id="palette" aria-label="Map colour palette">
               <option value="red">Red</option><option value="amber">Amber</option>
               <option value="teal">Teal</option><option value="blue">Blue</option>
             </select>
           </label>
+          </div>
         </div>
         <div id="map"></div>
         <div class="legend" id="maplegend" aria-hidden="true"></div>
@@ -110,7 +119,12 @@
         <div id="hist"></div>
       </section>
       <section class="card" data-widget="dest" data-label="Where your clients connect">
-        <h2>Where your clients connect</h2>
+        <div class="row between wrap"><h2>Where your clients connect</h2>
+          <label class="small muted palette">Map style
+            <select class="mapstyle" aria-label="Map style">
+              <option value="shaded">Shaded</option><option value="bubbles">Bubbles</option><option value="cartogram">Cartogram</option>
+            </select>
+          </label></div>
         <p class="muted small" id="dest-sub">Countries of the most requested allowed domains (from Pi-hole)</p>
         <div id="destmap" class="map"></div>
         <div id="destbars" class="bars"></div>
@@ -245,34 +259,34 @@
         <div class="inline"><button class="btn ghost small" id="rl-first" type="button">First</button><button class="btn ghost small" id="rl-prev" type="button">Previous</button>
           <span class="small" id="rl-page"></span><button class="btn ghost small" id="rl-next" type="button">Next</button><button class="btn ghost small" id="rl-last" type="button">Last</button></div></div>
     </section>
-    <dialog id="rl-ask" aria-labelledby="ask-title">
-      <form method="dialog">
-        <h2 id="ask-title"></h2>
-        <p class="small" id="ask-text"></p>
-        <div class="formbtns"><span class="spacer"></span><button class="btn ghost" id="ask-no" type="button">Cancel</button><button class="btn" id="ask-yes" type="button">OK</button></div>
-      </form>
-    </dialog>
-    <dialog id="rl-edit" aria-labelledby="rle-title">
-      <form method="dialog" id="rle-form" autocomplete="off">
-        <h2 id="rle-title">Edit rule</h2>
-        <p class="small muted" id="rle-where"></p>
-        <div id="rle-hand" class="warn small" hidden><b aria-hidden="true">!</b> This rule was made by hand in Pi-hole, not by wardwire.
-          <label class="alrow"><input type="checkbox" id="rle-ok"> I understand that wardwire changes or deletes it on the selected Pi-holes.</label></div>
-        <label class="field">Rule (cannot be changed here; to change the text, delete it and add a new rule)<input id="rle-domain" type="text" readonly></label>
-        <div class="feedform rle-grid">
-          <label class="field">Action<select id="rle-type"><option value="allow">Allow</option><option value="deny">Block</option></select></label>
-          <label class="field">Match<select id="rle-kind"><option value="exact">Exact domain</option><option value="regex">Regex</option></select></label>
-          <label class="field">Pi-hole<select id="rle-node"></select></label>
-          <label class="field wideurl">Comment<input id="rle-comment" type="text" maxlength="200"></label>
-          <fieldset class="wideurl rle-groups"><legend class="small muted">Groups</legend><div id="rle-groups"></div></fieldset>
-          <label class="alrow wideurl"><input type="checkbox" id="rle-enabled"> Enabled</label>
+  </div>
+  <div class="panel" data-panel="radar" hidden>
+    <section class="card" data-admin>
+      <div class="row between wrap">
+        <div><h2>Live radar</h2><p class="muted small" id="rd-sub">Every pulse is a DNS request answered by your Pi-holes. Green: allowed, placed at the country of the domain. Red: blocked (no address, so it flashes at "home"). Yellow: first contact with that country since you opened this page.</p></div>
+        <div class="inline wrap rd-bar">
+          <label class="alrow" title="Ask the Pi-holes every 10 seconds instead of once a minute"><input type="checkbox" id="rd-live"> Live (every 10 s)</label>
+          <label class="field">Trails<select id="rd-trails"><option value="1">On</option><option value="0">Off</option></select></label>
+          <label class="field">Home<select id="rd-home" aria-label="Home country"></select></label>
+          <button class="btn ghost small" id="rd-pause" type="button">Pause</button>
         </div>
-        <p class="small warn" id="rle-note" hidden></p>
-        <p class="small" id="rle-result" aria-live="polite"></p>
-        <div class="formbtns"><button class="btn ghost" id="rle-del" type="button">Delete rule</button><span class="spacer"></span>
-          <button class="btn ghost" id="rle-cancel" type="button">Cancel</button><button class="btn" id="rle-save" type="button">Save</button></div>
-      </form>
-    </dialog>
+      </div>
+      <div class="rd-main">
+        <div id="rd-map" class="map"></div>
+        <div class="rd-side"><div class="rd-cnt"><div><b id="rd-ca" class="ok">0</b><span class="muted small">allowed</span></div><div><b id="rd-cb" class="crit">0</b><span class="muted small">blocked</span></div></div>
+          <div id="rd-top"></div><p class="muted small" id="rd-status" aria-live="polite"></p></div>
+      </div>
+    </section>
+    <section class="card" id="rd-logcard" data-admin>
+      <div class="row between wrap rd-logh">
+        <button class="rd-tog" id="rd-tog" type="button" aria-expanded="true" aria-controls="rd-logbody"><span class="rd-chev" aria-hidden="true">▾</span><h2>Request log</h2></button>
+        <div class="inline wrap"><span class="chip" id="rd-num">0</span>
+          <label class="field">Show<select id="rd-filter"><option value="">All</option><option value="b">Blocked</option><option value="a">Allowed</option></select></label>
+          <label class="alrow"><input type="checkbox" id="rd-hide"> Hide client names</label></div>
+      </div>
+      <div id="rd-logbody"><p class="muted small" id="rd-logsub">Click a row to see why a request was allowed or blocked, and to edit the rule. The log pauses while a row is open. Times are shown in your browser's time zone (<span id="rd-tz"></span>).</p>
+        <div class="scroll rd-feed" id="rd-log"></div></div>
+    </section>
   </div>
   <div class="panel" data-panel="logs" hidden>
     <section class="card">
@@ -425,11 +439,43 @@
     </div>
   </div>
 </main>
+  <dialog id="rl-ask" aria-labelledby="ask-title">
+    <form method="dialog">
+      <h2 id="ask-title"></h2>
+      <p class="small" id="ask-text"></p>
+      <div class="formbtns"><span class="spacer"></span><button class="btn ghost" id="ask-no" type="button">Cancel</button><button class="btn" id="ask-yes" type="button">OK</button></div>
+    </form>
+  </dialog>
+  <dialog id="rl-edit" aria-labelledby="rle-title">
+    <form method="dialog" id="rle-form" autocomplete="off">
+      <h2 id="rle-title">Edit rule</h2>
+      <p class="small muted" id="rle-where"></p>
+      <div id="rle-hand" class="warn small" hidden><b aria-hidden="true">!</b> This rule was made by hand in Pi-hole, not by wardwire.
+        <label class="alrow"><input type="checkbox" id="rle-ok"> I understand that wardwire changes or deletes it on the selected Pi-holes.</label></div>
+      <label class="field">Rule (cannot be changed here; to change the text, delete it and add a new rule)<input id="rle-domain" type="text" readonly></label>
+      <div class="feedform rle-grid">
+        <label class="field">Action<select id="rle-type"><option value="allow">Allow</option><option value="deny">Block</option></select></label>
+        <label class="field">Match<select id="rle-kind"><option value="exact">Exact domain</option><option value="regex">Regex</option></select></label>
+        <label class="field">Pi-hole<select id="rle-node"></select></label>
+        <label class="field wideurl">Comment<input id="rle-comment" type="text" maxlength="200"></label>
+        <fieldset class="wideurl rle-groups"><legend class="small muted">Groups</legend><div id="rle-groups"></div></fieldset>
+        <label class="alrow wideurl"><input type="checkbox" id="rle-enabled"> Enabled</label>
+      </div>
+      <p class="small warn" id="rle-note" hidden></p>
+      <p class="small" id="rle-result" aria-live="polite"></p>
+      <div class="formbtns"><button class="btn ghost" id="rle-del" type="button">Delete rule</button><span class="spacer"></span>
+        <button class="btn ghost" id="rle-cancel" type="button">Cancel</button><button class="btn" id="rle-save" type="button">Save</button></div>
+    </form>
+  </dialog>
 
 <footer class="small muted">
   <span id="geoattr"></span>
   <span id="version"></span>
 </footer>
+<aside id="cpanel" role="dialog" aria-labelledby="cp-title" hidden>
+  <div class="row between"><h2 id="cp-title"></h2><button class="btn ghost small" id="cp-close" type="button">Close</button></div>
+  <p class="muted small" id="cp-sub"></p><div id="cp-body"></div><p class="cpmsg" id="cp-msg" aria-live="polite"></p>
+</aside>
 <div id="tip" role="tooltip" hidden></div>
 
 <script src="/static/vendor/d3.min.js"></script>
@@ -439,5 +485,6 @@
 <script src="/static/panels2.js"></script>
 <script src="/static/panels3.js"></script>
 <script src="/static/panels4.js"></script>
+<script src="/static/panels5.js"></script>
 </body>
 </html>

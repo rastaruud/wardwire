@@ -351,7 +351,7 @@ def make_handler(app: App):
         def _api_get(self, path: str, url) -> bool:
             s = self._session()
             q = parse_qs(url.query)
-            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export", "/api/unifi", "/api/backup", "/api/rules")
+            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export", "/api/unifi", "/api/backup", "/api/rules", "/api/radar")
             if path in admin_only and s.get("role") != "admin":
                 self._json(403, {"error": "Admin role required"})
                 return True
@@ -390,6 +390,16 @@ def make_handler(app: App):
                 return True
             if path == "/api/pihole/groups":
                 self._json(200, app.pihole.groups() if app.pihole.enabled else {})
+                return True
+            if path == "/api/radar":
+                if not app.pihole.enabled:
+                    self._json(200, {"enabled": False})
+                    return True
+                try:
+                    after = max(0, int((q.get("after") or ["0"])[0] or 0))
+                except ValueError:
+                    after = 0
+                self._json(200, {"enabled": True, **app.pihole.radar.events(after)})
                 return True
             if path == "/api/pihole/destinations":
                 self._json(200, app.pihole.destinations(force=bool(q.get("refresh"))) if app.pihole.enabled else {"countries": [], "domains": 0, "resolved": 0, "geo": False})

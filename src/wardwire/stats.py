@@ -39,12 +39,18 @@ def compute(cfg, results, domains, ips, nonglobal, files, geo, geo_status, state
     cc_counter: Counter = Counter()
     asn_counter: Counter = Counter()
     asn_meta: dict = {}
+    cc_asn: dict = {}
+    cc_feed: dict = {}
     if geo.available:
         for s in blocked_ips:
             first = str(ipaddress.ip_network(s.value, strict=False).network_address)
             g = geo.lookup(first)
             if g["cc"]:
                 cc_counter[g["cc"]] += 1
+                for fn in s.feeds:
+                    cc_feed.setdefault(g["cc"], Counter())[fn] += 1
+                if g["asn"]:
+                    cc_asn.setdefault(g["cc"], Counter())[(g["asn"], g["org"])] += 1
             if g["asn"]:
                 asn_counter[g["asn"]] += 1
                 asn_meta[g["asn"]] = (g["org"], g["cc"])
@@ -89,6 +95,10 @@ def compute(cfg, results, domains, ips, nonglobal, files, geo, geo_status, state
             "blocked": ip_status["blocked"], "allowlisted": ip_status["allowlisted"],
             "below_min": ip_status["below_min"], "nonglobal_dropped": nonglobal,
             "countries": [{"cc": k, "count": v} for k, v in cc_counter.most_common()],
+            # 0.18.0: what is behind a country (top networks and feeds), for the click on the map
+            "by_country": {cc: {"asns": [{"asn": a, "org": o, "count": n} for (a, o), n in cc_asn.get(cc, Counter()).most_common(6)],
+                                "feeds": [{"name": f, "count": n} for f, n in cc_feed.get(cc, Counter()).most_common(6)]}
+                           for cc, _ in cc_counter.most_common(60)},
             "asns": [{"asn": a, "org": asn_meta[a][0], "cc": asn_meta[a][1], "count": n}
                      for a, n in asn_counter.most_common(10)],
             "corroboration": {str(k): corro.get(k, 0) for k in (1, 2, 3, 4)},

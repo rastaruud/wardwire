@@ -16,6 +16,7 @@ class FakePihole(http.server.BaseHTTPRequestHandler):
     queries: list = []          # (domain, age_seconds)
     retention = 91
     move_ok = True              # 0.17.0: does the fake accept a type/kind move by PUT?
+    qlog: list = []             # 0.18.0: full query records for the radar (time, domain, status, client, list_id ...)
 
     def log_message(self, *a):
         pass
@@ -79,6 +80,12 @@ class FakePihole(http.server.BaseHTTPRequestHandler):
             return self._send(200, {"domains": self.domains})
         if u.path == "/api/config/database":
             return self._send(200, {"config": {"database": {"maxDBdays": self.retention}}})
+        if u.path == "/api/lists":
+            return self._send(200, {"lists": [{"id": 3, "address": "https://example.invalid/hosts.txt"}]})
+        if u.path == "/api/queries" and self.qlog and "domain" not in q:
+            since = float(q.get("from", ["0"])[0])
+            length = int(q.get("length", ["100"])[0])
+            return self._send(200, {"queries": [x for x in self.qlog if x["time"] >= since][:length]})
         if u.path == "/api/queries":
             pat = (q.get("domain") or ["*"])[0]
             since = int(q.get("from", ["0"])[0])
@@ -98,6 +105,7 @@ def pihole():
                           ("example.org", 50), ("x.microsoft", 2 * 86400)]
     FakePihole.retention = 91
     FakePihole.move_ok = True
+    FakePihole.qlog = []
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakePihole)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}"

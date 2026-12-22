@@ -183,6 +183,15 @@
   $("rl-first").addEventListener("click", () => { PAGE = 1; render(); }); $("rl-prev").addEventListener("click", () => { PAGE--; render(); });
   $("rl-next").addEventListener("click", () => { PAGE++; render(); }); $("rl-last").addEventListener("click", () => { PAGE = 1e9; render(); });
   // link from the Overview lookup: open this tab with the search filled in
+  // used by the map panel and the radar log
+  window.WW.ask = ask;
+  window.WW.openRuleEditor = async (ref) => {
+    await load(true);
+    const r = ((DATA && DATA.merged && DATA.merged.rules) || []).find((x) => x.type === ref.type && x.kind === ref.kind && x.domain.toLowerCase() === String(ref.domain).toLowerCase());
+    if (!r) return false;
+    openEdit(r);
+    return true;
+  };
   window.WW.openRules = (q) => { WANTQ = String(q || ""); if (location.hash === "#rules") load(); else location.hash = "#rules"; };
 
   function body() {

@@ -485,6 +485,14 @@ class Cluster:
                 res[n.name] = str(getattr(e, "reason", e))[:120]
         return res
 
+    @property
+    def radar(self):
+        """0.18.0: shared buffer of the newest queries (see radar.py)."""
+        if getattr(self, "_radar", None) is None:
+            from .radar import Radar
+            self._radar = Radar(self)
+        return self._radar
+
     # ---- 0.17.0: all rules of all nodes as one merged list, edit, match
     def rules_merged(self, force: bool = False) -> dict:
         """One row per rule over all online nodes (hand-made rules included). Cached for a few seconds."""
@@ -677,7 +685,9 @@ class Cluster:
                 geo.close()
         out = sorted(by_cc.values(), key=lambda e: -e["count"])
         for e in out:
-            e["domains"] = [d for _, d in sorted(e["domains"], reverse=True)[:4]]
+            ranked = sorted(e["domains"], reverse=True)
+            e["domains"] = [d for _, d in ranked[:4]]
+            e["list"] = [{"domain": d, "count": c} for c, d in ranked[:25]]          # 0.18.0: for the click on a country
         res = {"countries": out, "domains": len(counts), "resolved": sum(1 for v in ips.values() if v),
                "geo": bool(geo and geo.available)}
         with self._lock:

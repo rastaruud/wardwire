@@ -135,10 +135,10 @@
     if (!blocked && $("rd-trails").value === "1" && at !== home) {
       const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
       l.setAttribute("x1", home[0]); l.setAttribute("y1", home[1]); l.setAttribute("x2", at[0]); l.setAttribute("y2", at[1]);
-      l.setAttribute("stroke", col); l.setAttribute("stroke-opacity", ".35"); l.setAttribute("stroke-width", "1"); g.appendChild(l);
+      l.setAttribute("stroke", col); l.setAttribute("stroke-opacity", ".8"); l.setAttribute("stroke-width", "1.8"); g.appendChild(l);
     }
     const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    c.setAttribute("cx", at[0]); c.setAttribute("cy", at[1]); c.setAttribute("r", "4"); c.setAttribute("fill", col);
+    c.setAttribute("cx", at[0]); c.setAttribute("cy", at[1]); c.setAttribute("r", "5"); c.setAttribute("stroke", "var(--surface)"); c.setAttribute("stroke-width", "1.5"); c.setAttribute("fill", col);
     g.appendChild(c); svg.appendChild(g);
     if (c.animate) {
       const a = c.animate([{ r: 4, opacity: 0.95 }, { r: 20, opacity: 0 }], { duration: 1800, easing: "ease-out" });

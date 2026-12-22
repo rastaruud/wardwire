@@ -151,10 +151,11 @@
     const max = Math.max(1, ...cs.map((c) => c.count));
     const nameOf = (f) => (geoNames.names[alpha[+f.id]]) || (f.properties && f.properties.name) || "";
     const attrs = (cc, name, c) => `data-cc="${esc(cc)}" tabindex="0" role="button" aria-label="${esc(name)}: ${fmt(c.count)} ${esc(unit)}, open details" data-tip="${esc(name)}: ${fmt(c.count)} ${esc(unit)}"`;
+    const radarBase = mapStyle === "radar" && kind === "ips";           // neutral land so the pulses stand out
     const body = feats.map((f) => {
       const c = byNum[+f.id];
       if (!c) return `<path d="${path(f)}" fill="var(--nodata)"/>`;
-      return `<path class="has cc" d="${path(f)}" fill="${ramp(Math.sqrt(c.count / max))}" ${attrs(alpha[+f.id], nameOf(f), c)}/>`;
+      return `<path class="has cc" d="${path(f)}" fill="${radarBase ? "var(--nodata)" : ramp(Math.sqrt(c.count / max))}" ${attrs(alpha[+f.id], nameOf(f), c)}/>`;
     }).join("");
     el.innerHTML = `<svg viewBox="0 0 960 480" role="group" aria-label="World map (${mapStyle}): ${esc(unit)} by country" data-kind="${esc(kind || "")}">${body}</svg>`;
     if (mapStyle === "radar" && kind === "ips" && window.WW && window.WW.radarOverlay) window.WW.radarOverlay(el);

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.2
+- **Radar on the Overview is readable:** in Radar style the land is drawn neutral grey instead of the red/amber palette (which hid the pulses), and the lines and dots are thicker and clearer.
+
 ## 0.18.1
 - **"Radar (live)" is now a map style on the Overview.** The Map style list is Shaded or Radar; Bubbles and Cartogram are gone (a saved choice of them falls back to Shaded). With Radar, the main Overview map shows the live pulses (same data and Live switch as the Radar tab; admin only). The DNS map always stays shaded.
 

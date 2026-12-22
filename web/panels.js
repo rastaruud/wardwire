@@ -251,7 +251,7 @@
     if (ok) { $("fe-edit").close(); setTimeout(pollBuild, 1500); }
   });
   $("fe-reset").addEventListener("click", async () => {
-    if (!(await window.WW.ask("Back to shipped values?", `${FE.name}: URL, type and category return to the values shipped with wardwire.`, "Reset"))) return;
+    if (!(await window.WW.ask("Back to shipped values?", `${FE.name}: URL, type, category, weight and enabled return to the values shipped with wardwire.`, "Reset"))) return;
     if (await saveSetting({ op: "reset_feed", name: FE.name, rebuild: true }, null)) { $("fe-edit").close(); setTimeout(pollBuild, 1500); }
   });
   $("fe-del").addEventListener("click", async () => {

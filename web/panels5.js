@@ -250,7 +250,7 @@
 
   async function enter() {
     homeSetup();
-    if (!R.world) { try { await drawBase(); } catch {} }
+    if (!$("rd-map").firstChild) { try { await drawBase(); } catch {} }          // the Overview radar may have loaded the geo data already
     schedule(true);
   }
   document.addEventListener("ww:tab", (e) => { if (e.detail === "radar") enter(); else schedule(false); if (e.detail !== "overview") closePanel(); });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.1
+- **Fix: "Back to shipped values" was missing** after a change of weight or enabled only. A built-in feed now counts as edited (dot on Edit, reset button in the dialog) whenever any value differs from the shipped one, and the reset covers weight and enabled too. Values set back to the shipped value no longer leave an override.
+- **Fix: the Radar tab sometimes stayed empty until F5.** If the Overview had loaded the Radar style first, the Radar tab skipped drawing its own map. It now draws whenever its map is empty.
+- **Fix: the Download button in Export sat lower than the selects.**
+
 ## 0.19.0
 - **Feeds editor.** Every feed row has an **Edit** button (replacing the weight prompt). The dialog changes URL, type, category, weight and enabled for **any** feed, built-in ones included. Changes to built-in feeds are stored as overrides in the dashboard settings (the shipped `feeds.yaml` is never touched), so they survive updates; a dot on the button marks an edited feed, and **Back to shipped values** undoes the URL/type/category override. Feeds you added can also be removed there; built-in feeds can be disabled.
 - **Test before save.** Changing a URL or type, and adding a feed, first downloads and parses the source; saving is refused when nothing valid comes back. The preview shows entry count, size, how much is already blocked and a sample.

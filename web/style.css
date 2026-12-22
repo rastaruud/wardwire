@@ -502,3 +502,7 @@ svg .cc:hover, svg .cc:focus-visible { stroke: var(--ink); stroke-width: 1.2; ou
 #fe-edit input[readonly] { background: var(--surface2); color: var(--ink2); }
 #fe-edit .formbtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 #fe-edit .formbtns .btn { padding: 8px 14px; min-width: 104px; font-size: inherit; font-weight: 600; text-align: center; }
+
+/* 0.19.1 export row: button level with the selects */
+.exrow .field { margin-bottom: 0; }
+.exrow .btn { align-self: flex-end; }

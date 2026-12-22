@@ -63,3 +63,15 @@ def test_ui_has_the_feed_editor():
     assert 'id="fe-edit"' in (web / "index.html").read_text(encoding="utf-8")
     js = (web / "panels.js").read_text(encoding="utf-8")
     assert "openFeedEdit" in js and "reset_feed" in js and "runTest" in js
+
+
+def test_weight_only_edit_counts_as_edited_and_reset_clears_it(env):
+    cfg = env.cfg
+    settings.update(cfg, "edit_feed", {"name": "ads-a", "weight": 5})
+    assert {f["name"]: f for f in settings.describe(cfg)["feeds"]}["ads-a"]["edited"]
+    settings.update(cfg, "edit_feed", {"name": "ads-a", "weight": 2})            # shipped weight again
+    assert not {f["name"]: f for f in settings.describe(cfg)["feeds"]}["ads-a"]["edited"]
+    settings.update(cfg, "edit_feed", {"name": "ads-a", "enabled": False})
+    assert {f["name"]: f for f in settings.describe(cfg)["feeds"]}["ads-a"]["edited"]
+    settings.update(cfg, "reset_feed", {"name": "ads-a"})
+    assert {f["name"]: f for f in settings.describe(cfg)["feeds"]}["ads-a"]["enabled"]

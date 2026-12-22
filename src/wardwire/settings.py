@@ -184,9 +184,9 @@ def update(cfg: Config, op: str, data: dict) -> dict:
                     kind = str(data.get("kind", ov.get("kind", base.kind)))
                     cat = _kind_cat(kind, data.get("category", ov.get("category", base.category)))
                     ov.update({"url": url, "kind": kind, "category": cat})
-                    for k, shipped in (("url", base.url), ("kind", base.kind), ("category", base.category)):
-                        if ov[k] == shipped:
-                            ov.pop(k)                                         # back to the shipped value: no override
+                for k, shipped in (("url", base.url), ("kind", base.kind), ("category", base.category), ("weight", base.weight), ("enabled", base.enabled)):
+                    if k in ov and ov[k] == shipped:
+                        ov.pop(k)                                             # back to the shipped value: no override
                 s["feeds"][name] = ov
             else:
                 raise SettingsError("Unknown feed")
@@ -300,7 +300,7 @@ def describe(cfg: Config) -> dict:
         yaml_feeds.append({"name": f.name, "url": ov.get("url", f.url), "kind": ov.get("kind", f.kind),
                            "category": ov.get("category", f.category), "weight": ov.get("weight", f.weight),
                            "enabled": ov.get("enabled", f.enabled), "source": "yaml",
-                           "edited": any(k in ov for k in ("url", "kind", "category")),
+                           "edited": bool(ov),
                            "shipped": {"url": f.url, "kind": f.kind, "category": f.category, "weight": f.weight}})
     custom = [{**c, "source": "custom"} for c in s["custom"]]
     cats = sorted({f["category"] for f in yaml_feeds + custom if f["kind"] == "domain"} | ({CUSTOM_CATEGORY} if s["block"] else set()))

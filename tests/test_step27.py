@@ -116,6 +116,6 @@ def test_ui_has_map_styles_country_panel_and_radar_tab():
     assert 'data-tab="radar"' in html and 'data-panel="radar"' in html and 'id="rd-log"' in html
     assert 'id="rd-live"' in html and 'id="cpanel"' in html
     app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "geoEqualEarth" in app and "bubbles" in app and "cartogram" in app and "ww-mapstyle" in app
+    assert "geoEqualEarth" in app and "\"radar\"" in app and "ww-mapstyle" in app
     js = (WEB / "panels5.js").read_text(encoding="utf-8")
-    assert "/api/radar" in js and "openRuleEditor" in js
+    assert "radarOverlay" in js and "/api/radar" in js and "openRuleEditor" in js

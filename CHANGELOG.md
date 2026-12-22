@@ -1,7 +1,10 @@
 # Changelog
 
+## 0.18.1
+- **"Radar (live)" is now a map style on the Overview.** The Map style list is Shaded or Radar; Bubbles and Cartogram are gone (a saved choice of them falls back to Shaded). With Radar, the main Overview map shows the live pulses (same data and Live switch as the Radar tab; admin only). The DNS map always stays shaded.
+
 ## 0.18.0
-- **Map styles.** All world maps (Overview "blocked IPs", "Where your clients connect") now use the Equal Earth projection and have a **Map style** switch: Shaded (default), Bubbles, Cartogram. The choice is remembered in the browser.
+- **Map styles.** All world maps (Overview "blocked IPs", "Where your clients connect") now use the Equal Earth projection and have a **Map style** switch. The choice is remembered in the browser.
 - **Click a country** (mouse or keyboard) to open a side panel. DNS map: the top domains there with Look up / Block / Allow buttons (asks first). Blocked-IP map: networks and feeds behind that country.
 - **New Radar tab (admin only; phone: in the Menu).** Pulses on the map for requests your Pi-holes answered: green allowed (placed at the destination country), red blocked (flash at "home", because blocked requests have no address), yellow first contact with a country. Replay mode (default) asks once a minute; the **Live** switch asks every 10 s. The server never queries a Pi-hole more often than every 4 s.
 - **Collapsible request log** below the map: allowed or blocked, by which list or rule, client (can be hidden), Pi-hole. Click a row to edit the rule right there (the Rules editor opens), allow or block the domain, or look it up. Times in your browser's time zone.

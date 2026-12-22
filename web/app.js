@@ -134,8 +134,8 @@
     geoNames = c; geoTopo = t;
   }
 
-  // 0.18.0: map style (shaded = Equal Earth choropleth, bubbles, cartogram), the same for every map
-  const STYLES = ["shaded", "bubbles", "cartogram"];
+  // 0.18.0: map style (shaded = Equal Earth choropleth, radar = the same map with live request pulses on the main map), the same for every map
+  const STYLES = ["shaded", "radar"];
   let mapStyle = "shaded";
   try { const m = localStorage.getItem("ww-mapstyle"); if (STYLES.includes(m)) mapStyle = m; } catch {}
 
@@ -151,34 +151,13 @@
     const max = Math.max(1, ...cs.map((c) => c.count));
     const nameOf = (f) => (geoNames.names[alpha[+f.id]]) || (f.properties && f.properties.name) || "";
     const attrs = (cc, name, c) => `data-cc="${esc(cc)}" tabindex="0" role="button" aria-label="${esc(name)}: ${fmt(c.count)} ${esc(unit)}, open details" data-tip="${esc(name)}: ${fmt(c.count)} ${esc(unit)}"`;
-    let body = "";
-    if (mapStyle === "shaded") {
-      body = feats.map((f) => {
-        const c = byNum[+f.id];
-        if (!c) return `<path d="${path(f)}" fill="var(--nodata)"/>`;
-        return `<path class="has cc" d="${path(f)}" fill="${ramp(Math.sqrt(c.count / max))}" ${attrs(alpha[+f.id], nameOf(f), c)}/>`;
-      }).join("");
-    } else {
-      const base = feats.map((f) => `<path d="${path(f)}" fill="var(--nodata)" fill-opacity="${mapStyle === "bubbles" ? 1 : .55}"/>`).join("");
-      const r = d3.scaleSqrt().domain([0, max]).range([3, mapStyle === "bubbles" ? 34 : 46]);
-      const nodes = [];
-      for (const f of feats) {
-        const c = byNum[+f.id]; if (!c) continue;
-        const [x, y] = proj(d3.geoCentroid(f));
-        if (!isFinite(x) || !isFinite(y)) continue;
-        nodes.push({ f, c, x, y, x0: x, y0: y, r: r(c.count) });
-      }
-      if (mapStyle === "cartogram") {                          // Dorling: circles sized by count, kept near their country
-        const sim = d3.forceSimulation(nodes).force("x", d3.forceX((n) => n.x0).strength(.25)).force("y", d3.forceY((n) => n.y0).strength(.25))
-          .force("c", d3.forceCollide((n) => n.r + 1.5)).stop();
-        for (let i = 0; i < 300; i++) sim.tick();
-      }
-      nodes.sort((a, b) => b.r - a.r);                            // small circles on top, so they stay clickable
-      const circles = nodes.map((n) => `<circle class="cc" cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="${n.r.toFixed(1)}" fill="${ramp(Math.sqrt(n.c.count / max))}" fill-opacity="${mapStyle === "bubbles" ? .72 : .95}" stroke="var(--surface)" stroke-width="1" ${attrs(alpha[+n.f.id], nameOf(n.f), n.c)}/>`);
-      const labels = mapStyle === "cartogram" ? nodes.filter((n) => n.r > 15).map((n) => `<text x="${n.x.toFixed(1)}" y="${(n.y + 4).toFixed(1)}" text-anchor="middle" class="cglabel" pointer-events="none">${esc(alpha[+n.f.id])}</text>`).join("") : "";
-      body = base + circles.join("") + labels;
-    }
+    const body = feats.map((f) => {
+      const c = byNum[+f.id];
+      if (!c) return `<path d="${path(f)}" fill="var(--nodata)"/>`;
+      return `<path class="has cc" d="${path(f)}" fill="${ramp(Math.sqrt(c.count / max))}" ${attrs(alpha[+f.id], nameOf(f), c)}/>`;
+    }).join("");
     el.innerHTML = `<svg viewBox="0 0 960 480" role="group" aria-label="World map (${mapStyle}): ${esc(unit)} by country" data-kind="${esc(kind || "")}">${body}</svg>`;
+    if (mapStyle === "radar" && kind === "ips" && window.WW && window.WW.radarOverlay) window.WW.radarOverlay(el);
   }
 
   async function renderMap() {

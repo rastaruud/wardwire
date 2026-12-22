@@ -101,6 +101,15 @@
   $("rd-live").addEventListener("change", () => { R.live = $("rd-live").checked; store("ww-radar-live", R.live ? "1" : "0"); schedule(true); });
   $("rd-pause").addEventListener("click", () => { R.paused = !R.paused; $("rd-pause").textContent = R.paused ? "Resume" : "Pause"; if (!R.paused) renderLog(); });
 
+  async function centroids() {
+    if (R.world) return;
+    const g = await window.WW.geo();
+    R.world = g;
+    const feats = topojson.feature(g.topo, g.topo.objects.countries).features.filter((f) => +f.id !== 10);
+    const proj = d3.geoEqualEarth().fitExtent([[6, 6], [954, 474]], { type: "Sphere" });
+    const alpha = Object.fromEntries(Object.entries(g.names.numeric).map(([a, n]) => [n, a]));
+    for (const f of feats) { const a = alpha[+f.id]; if (a) { const [x, y] = proj(d3.geoCentroid(f)); R.cent[a] = [x, y]; } }
+  }
   async function drawBase() {
     const g = await window.WW.geo();
     R.world = g;
@@ -114,7 +123,7 @@
   }
 
   function pulse(ev) {
-    const svg = $("rd-pulses"); if (!svg) return;
+    const svg = $("rd-pulses") || $("ov-pulses"); if (!svg) return;
     const home = R.cent[$("rd-home").value] || [480, 240];
     const blocked = ev.s === "b";
     const at = blocked ? home : (R.cent[ev.cc] || null);
@@ -221,18 +230,30 @@
   }
   function schedule(now) {
     clearTimeout(R.timer);
-    if (location.hash !== "#radar") return;
-    const go = async () => { await poll(); R.timer = setTimeout(go, R.live ? 10000 : 60000); };
+    R.timer = null;
+    if (!wanted()) return;
+    const go = async () => { if (!wanted()) { R.timer = null; return; } await poll(); R.timer = setTimeout(go, R.live ? 10000 : 60000); };
     if (now) go(); else R.timer = setTimeout(go, R.live ? 10000 : 60000);
   }
-  setInterval(() => { if (location.hash === "#radar") pump(); }, 400);
+  // Overview: map style "Radar" puts the pulses on the main map
+  const ovWanted = () => fetchStore("ww-mapstyle", "shaded") === "radar" && isAdmin() && (location.hash === "" || location.hash === "#overview");
+  const wanted = () => location.hash === "#radar" || ovWanted();
+  window.WW.radarOverlay = async (el) => {
+    if (!isAdmin()) return;
+    await centroids(); homeSetup();
+    const svg = el.querySelector("svg"); if (!svg) return;
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.id = "ov-pulses"; g.setAttribute("pointer-events", "none"); svg.appendChild(g);
+    if (!R.timer) schedule(true);
+  };
+  setInterval(() => { if (wanted()) pump(); }, 400);
 
   async function enter() {
     homeSetup();
     if (!R.world) { try { await drawBase(); } catch {} }
     schedule(true);
   }
-  document.addEventListener("ww:tab", (e) => { if (e.detail === "radar") enter(); else clearTimeout(R.timer); if (e.detail !== "overview") closePanel(); });
-  document.addEventListener("ww:mapstyle", () => {});
+  document.addEventListener("ww:tab", (e) => { if (e.detail === "radar") enter(); else schedule(false); if (e.detail !== "overview") closePanel(); });
+  document.addEventListener("ww:mapstyle", () => { if (!ovWanted()) { clearTimeout(R.timer); R.timer = null; } });
   if (location.hash === "#radar") enter();
 })();

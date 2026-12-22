@@ -1,3 +1,3 @@
 """wardwire: collect, score and serve blocklists (Pi-hole, UniFi)."""
 
-__version__ = "0.17.1"
+__version__ = "0.17.2"

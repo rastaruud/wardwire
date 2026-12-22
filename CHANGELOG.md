@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.2
+- The buttons in the Rules dialogs (OK/Cancel question, Edit rule) now have the same size; the grey Cancel button was smaller than the green one.
+
 ## 0.17.1
 - **Fix: the Rules list stayed empty after reloading the page (F5) on the Rules tab** (the page size was restored, but the list only loaded after switching tabs). The panels are now told once more about the open tab after the page has loaded, which also covers Pi-hole, Logs and Settings.
 - **Enabling or disabling a rule always asks first.** The Enabled/Disabled button in the table opens an OK/Cancel question for every rule (wardwire-made ones too; hand-made ones say so). The questions in the Rules tab are now wardwire's own dialogs instead of browser pop-ups, so they also appear when the browser has switched pop-ups off for the site (the likely reason the hand-made rule asked nothing during the 0.17.0 test). Deleting a rule uses the same dialog.

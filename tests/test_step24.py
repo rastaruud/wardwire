@@ -189,3 +189,8 @@ def test_ui_uses_own_confirm_dialog_and_reloads_tab_after_f5():
     assert "confirm(" not in js.replace("needs_confirm", "").replace("-confirm", "").replace("rl-confirm", "")   # no browser pop-ups left
     assert "await ask(" in js and "quickToggle" in js
     assert 'new CustomEvent("ww:tab", { detail: t0 })' in js
+
+
+def test_dialog_buttons_share_one_size():
+    css = (WEB / "style.css").read_text(encoding="utf-8")
+    assert "dialog#rl-ask .formbtns .btn" in css and "min-width: 104px" in css

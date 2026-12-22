@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.2
+- **Fix: with Map style "Radar (live)" saved, the Overview showed no pulses after loading the page** until you reloaded or switched the style. The radar code loads after the first map drawing; it now attaches to the map as soon as it is there.
+- The dropdown arrows in the Export row sit inside the field instead of at the border.
+
 ## 0.19.1
 - **Fix: "Back to shipped values" was missing** after a change of weight or enabled only. A built-in feed now counts as edited (dot on Edit, reset button in the dialog) whenever any value differs from the shipped one, and the reset covers weight and enabled too. Values set back to the shipped value no longer leave an override.
 - **Fix: the Radar tab sometimes stayed empty until F5.** If the Overview had loaded the Radar style first, the Radar tab skipped drawing its own map. It now draws whenever its map is empty.

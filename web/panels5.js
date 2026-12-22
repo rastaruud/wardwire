@@ -246,6 +246,13 @@
     g.id = "ov-pulses"; g.setAttribute("pointer-events", "none"); svg.appendChild(g);
     if (!R.timer) schedule(true);
   };
+  // page load with style Radar: drawWorld ran before this file existed, so attach the overlay once the map is there
+  let tries = 0;
+  const attach = setInterval(() => {
+    if (!ovWanted() || $("ov-pulses") || ++tries > 40) { if (tries > 40 || $("ov-pulses")) clearInterval(attach); return; }
+    const el = $("map");
+    if (el && el.querySelector("svg")) window.WW.radarOverlay(el);
+  }, 500);
   setInterval(() => { if (wanted()) pump(); }, 400);
 
   async function enter() {

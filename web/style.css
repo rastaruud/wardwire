@@ -460,3 +460,6 @@ dialog#rl-edit::backdrop { background: rgba(0,0,0,.5); }
 #rl-edit .feedform input[type=text], #rl-edit input[readonly] { width: 100%; }
 #rl-edit select, #rl-edit input[type=text] { padding: 6px 8px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
 #rl-edit input[readonly] { background: var(--surface2); color: var(--ink2); }
+dialog#rl-ask { width: min(420px, calc(100vw - 24px)); padding: 16px 18px; border: 1px solid var(--axis); border-radius: 12px; background: var(--surface); color: var(--ink); }
+dialog#rl-ask::backdrop { background: rgba(0,0,0,.5); }
+#ask-text { white-space: pre-line; overflow-wrap: anywhere; }

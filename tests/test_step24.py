@@ -180,3 +180,12 @@ def test_ui_has_page_size_dropdown_and_lookup_link():
     assert "window.WW.openRules" in js and "data-gorule" in js and 'const SIZES = [10, 25, 100]' in js
     app = (WEB / "app.js").read_text(encoding="utf-8")
     assert "data-gorule" in app and "pihole_rules" in app
+
+
+def test_ui_uses_own_confirm_dialog_and_reloads_tab_after_f5():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    js = (WEB / "panels4.js").read_text(encoding="utf-8")
+    assert 'id="rl-ask"' in html and 'id="ask-yes"' in html
+    assert "confirm(" not in js.replace("needs_confirm", "").replace("-confirm", "").replace("rl-confirm", "")   # no browser pop-ups left
+    assert "await ask(" in js and "quickToggle" in js
+    assert 'new CustomEvent("ww:tab", { detail: t0 })' in js

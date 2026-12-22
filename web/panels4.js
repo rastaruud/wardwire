@@ -93,12 +93,30 @@
     for (const b of $("rl-table").querySelectorAll("[data-tg]")) b.addEventListener("click", () => quickToggle(VIEW[+b.dataset.tg]));
   }
 
+  // own OK/Cancel dialog (browser pop-ups can be switched off per site)
+  function ask(title, text, ok) {
+    return new Promise((res) => {
+      const d = $("rl-ask");
+      $("ask-title").textContent = title; $("ask-text").textContent = text; $("ask-yes").textContent = ok || "OK";
+      const done = (v) => { d.onclose = null; d.close(); res(v); };
+      $("ask-yes").onclick = () => done(true); $("ask-no").onclick = () => done(false);
+      d.onclose = () => res(false);                                  // Esc
+      d.showModal(); $("ask-no").focus();
+    });
+  }
+  const sayRule = (r) => `${r.type === "allow" ? "Allow" : "Block"} · ${r.kind}\n${r.domain}\non ${r.on.join(" and ")}`;
+
   async function quickToggle(r) {
-    if (!r.ours && !confirm(`This rule was made by hand in Pi-hole:\n${r.domain}\n\n${r.enabled ? "Disable" : "Enable"} it on all Pi-holes?`)) return;
+    const verb = r.enabled ? "Disable" : "Enable";
+    if (!(await ask(`${verb} this rule?`, sayRule(r) + (r.ours ? "" : "\n\nThis rule was made by hand in Pi-hole."), verb))) return;
+    const b = { op: "update", type: r.type, kind: r.kind, domain: r.domain, node: "all", enabled: !r.enabled, confirmed: !r.ours };
     try {
-      const j = await api("/api/rules", { op: "update", type: r.type, kind: r.kind, domain: r.domain, node: "all", enabled: !r.enabled, confirmed: !r.ours });
-      if (j.needs_confirm) { if (!confirm(`Enable the block rule ${r.domain}?`)) return; await api("/api/rules", { op: "update", type: r.type, kind: r.kind, domain: r.domain, node: "all", enabled: !r.enabled, confirmed: true }); }
-    } catch (e) { alert(e.message); }
+      const j = await api("/api/rules", b);
+      if (j.needs_confirm) {
+        if (!(await ask("Enable this block rule?", sayRule(r), "Enable"))) return;
+        await api("/api/rules", { ...b, confirmed: true });
+      }
+    } catch (e) { await ask("Could not change the rule", e.message, "OK"); }
     load(true);
   }
 
@@ -148,7 +166,7 @@
     const r = CUR; if (!r) return;
     if (!r.ours && !$("rle-ok").checked) { $("rle-result").textContent = "Tick the box to confirm that this rule was made by hand."; return; }
     const node = $("rle-node").value;
-    if (!confirm(`Delete the ${TYPE[r.type] || r.type} rule\n${r.domain}\nfrom ${node === "all" ? r.on.join(" and ") : node}?\n\nwardwire cannot undo this.`)) return;
+    if (!(await ask("Delete this rule?", `${r.type === "allow" ? "Allow" : "Block"} · ${r.kind}\n${r.domain}\nfrom ${node === "all" ? r.on.join(" and ") : node}\n\nwardwire cannot undo this.`, "Delete"))) return;
     try {
       const j = await api("/api/rules", { op: "delete", type: r.type, kind: r.kind, domain: r.domain, node, confirmed: true });
       $("rle-result").textContent = (j.ok ? "Deleted. " : "Failed. ") + resultText(j.result);
@@ -212,4 +230,7 @@
     const a = e.target.closest("[data-gorule]");
     if (a) { e.preventDefault(); window.WW.openRules(a.dataset.gorule); }
   });
+  // app.js shows the first tab before this file has registered its handler: tell the panels once more (F5 on a tab)
+  const t0 = document.body.dataset.tab;
+  if (t0 && t0 !== "overview") document.dispatchEvent(new CustomEvent("ww:tab", { detail: t0 }));
 })();

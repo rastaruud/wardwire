@@ -245,6 +245,13 @@
         <div class="inline"><button class="btn ghost small" id="rl-first" type="button">First</button><button class="btn ghost small" id="rl-prev" type="button">Previous</button>
           <span class="small" id="rl-page"></span><button class="btn ghost small" id="rl-next" type="button">Next</button><button class="btn ghost small" id="rl-last" type="button">Last</button></div></div>
     </section>
+    <dialog id="rl-ask" aria-labelledby="ask-title">
+      <form method="dialog">
+        <h2 id="ask-title"></h2>
+        <p class="small" id="ask-text"></p>
+        <div class="formbtns"><span class="spacer"></span><button class="btn ghost" id="ask-no" type="button">Cancel</button><button class="btn" id="ask-yes" type="button">OK</button></div>
+      </form>
+    </dialog>
     <dialog id="rl-edit" aria-labelledby="rle-title">
       <form method="dialog" id="rle-form" autocomplete="off">
         <h2 id="rle-title">Edit rule</h2>

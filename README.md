@@ -223,6 +223,9 @@ The **Rules** tab writes allow and block rules into Pi-hole through its API (exa
 ## Map, country panel and Radar (0.18.0)
 Maps have a style switch (Shaded, Bubbles, Cartogram). Click a country for a side panel with top domains (DNS map) or networks and feeds (IP map). The admin-only **Radar** tab replays recent Pi-hole requests (refresh once a minute) or follows them live (switch, every 10 s; the server asks a Pi-hole at most every 4 s). The log shows allowed/blocked, the list or rule behind it, and opens the rule editor. Blocked requests carry no address, so they flash at your "home" country (browser language, changeable). Nothing needs configuring.
 
+## Feeds editor (0.19.0)
+Feeds tab, **Edit** on any row: URL, type, category, weight, enabled. Built-in feeds are saved as overrides in the dashboard settings (feeds.yaml stays untouched, "Back to shipped values" resets). A changed URL/type or a new feed must download and parse first. Applies on the next build (a rebuild is started).
+
 ## Own block lists (domains-socialmedia.txt)
 
 A file `block-<category>.txt` creates the list `domains-<category>.txt`. The bundled `config/block-socialmedia.txt` gives `domains-socialmedia.txt`. To change it, copy it into the mounted config folder (`/config`, see the stack file) and edit it there; the file in the config folder replaces the bundled one.

@@ -439,6 +439,28 @@
     </div>
   </div>
 </main>
+  <dialog id="fe-edit" aria-labelledby="fe-title">
+    <form method="dialog" id="fe-form" autocomplete="off">
+      <h2 id="fe-title">Edit feed</h2>
+      <p class="muted small" id="fe-note"></p>
+      <label class="field">Name<input id="fe-name" type="text" readonly></label>
+      <label class="field">URL<input id="fe-url" type="text" spellcheck="false"></label>
+      <label class="field">Type
+        <select id="fe-kind"><option value="domain">Domains (block)</option><option value="ip">IPs (block)</option><option value="doh_ip">DoH server IPs</option>
+          <option value="allow_domain">Domains (allow)</option><option value="allow_ip">IPs (allow)</option></select></label>
+      <label class="field" id="fe-cat-wrap">Category<input id="fe-cat" type="text" list="ff-cats" maxlength="24"></label>
+      <label class="field">Weight<input id="fe-weight" type="number" min="1" max="10"></label>
+      <label class="alrow"><input type="checkbox" id="fe-on"> Enabled</label>
+      <div id="fe-result" class="ffresult" aria-live="polite"></div>
+      <div class="formbtns">
+        <button class="btn ghost" id="fe-test" type="button">Test download</button>
+        <button class="btn ghost" id="fe-reset" type="button" hidden>Back to shipped values</button>
+        <button class="btn ghost danger" id="fe-del" type="button" hidden>Remove feed</button>
+        <button class="btn ghost" id="fe-cancel" type="button">Cancel</button>
+        <button class="btn" id="fe-save" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="rl-ask" aria-labelledby="ask-title">
     <form method="dialog">
       <h2 id="ask-title"></h2>

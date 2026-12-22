@@ -134,8 +134,8 @@
       if (!f) { td.innerHTML = ""; continue; }
       const n = esc(f.name);
       td.innerHTML = `<button class="btn ghost tiny" data-feed-toggle="${n}" data-on="${f.enabled ? 1 : 0}" type="button">${f.enabled ? "Disable" : "Enable"}</button>
-        ${f.kind.startsWith("allow") ? "" : `<button class="btn ghost tiny" data-feed-weight="${n}" data-w="${f.weight}" type="button" title="Change weight">w ${f.weight}</button>`}
-        ${f.source === "custom" ? `<button class="btn ghost tiny danger" data-feed-del="${n}" type="button">Remove</button>` : ""}`;
+        <button class="btn ghost tiny" data-feed-edit="${n}" type="button">Edit${f.edited ? " •" : ""}</button>
+        ${f.kind.startsWith("allow") ? "" : `<span class="small muted" title="Weight">w ${f.weight}</span>`}`;
     }
   }
 
@@ -146,7 +146,7 @@
       if (msgId) say(msgId, "Saved. Applies on the next build.", "ok");
       await loadSettings();
       return true;
-    } catch (e) { if (msgId) say(msgId, e.message, "crit"); else alert(e.message); return false; }
+    } catch (e) { if (msgId) say(msgId, e.message, "crit"); else if ($("fe-edit").open) feOut(`<span class="crit"><b aria-hidden="true">✕</b> ${esc(e.message)}</span>`); else alert(e.message); return false; }
   }
 
   const lines = (id) => $(id).value.split("\n").map((s) => s.trim()).filter(Boolean);
@@ -188,10 +188,7 @@
     else if (t.id === "save-block") await saveSetting({ op: "set_block", items: lines("set-block"), rebuild: true }, "block-msg");
     else if (t.dataset.saveMs) await saveSetting({ op: "set_min_score", category: t.dataset.saveMs, value: +document.querySelector(`[data-ms="${t.dataset.saveMs}"]`).value, rebuild: true });
     else if (t.dataset.feedToggle) await saveSetting({ op: "edit_feed", name: t.dataset.feedToggle, enabled: t.dataset.on !== "1", rebuild: true });
-    else if (t.dataset.feedWeight) {
-      const w = prompt(`Weight for ${t.dataset.feedWeight} (1-10)`, t.dataset.w);
-      if (w) await saveSetting({ op: "edit_feed", name: t.dataset.feedWeight, weight: +w, rebuild: true });
-    } else if (t.dataset.feedDel) { if (confirm(`Remove feed ${t.dataset.feedDel}?`)) await saveSetting({ op: "delete_feed", name: t.dataset.feedDel, rebuild: true }); }
+    else if (t.dataset.feedEdit) openFeedEdit(t.dataset.feedEdit);
     else if (t.dataset.revoke) { try { await api("/api/sessions/revoke", { id: t.dataset.revoke }); } catch (er) { alert(er.message); } loadSessions(); loadAudit(); }
     else if (t.id === "rebuild") { try { await api("/api/rebuild", {}); say("build-state", "Rebuild requested …", "ok"); setTimeout(pollBuild, 1500); } catch (er) { say("build-state", er.message, "crit"); } }
     else if (t.id === "ph-refresh") loadPihole(true);
@@ -216,6 +213,52 @@
     else { polls = 0; if (c) document.dispatchEvent(new CustomEvent("ww:reload")); }
   }
 
+  // ---- 0.19.0: edit dialog for every feed (built-in ones are stored as overrides, "Back to shipped values" undoes them)
+  const feOut = (h) => { $("fe-result").innerHTML = h; };
+  function feKindUi() { $("fe-cat-wrap").hidden = $("fe-kind").value !== "domain"; }
+  $("fe-kind").addEventListener("change", feKindUi);
+  let FE = null;
+  function openFeedEdit(name) {
+    const f = SET && SET.feeds.find((x) => x.name === name); if (!f) return;
+    FE = f;
+    $("fe-title").textContent = `Edit feed ${f.name}`;
+    $("fe-note").textContent = f.source === "custom" ? "A feed you added." : "A built-in feed. Your changes are kept as overrides and survive updates.";
+    $("fe-name").value = f.name; $("fe-url").value = f.url; $("fe-kind").value = f.kind; $("fe-cat").value = f.category === "ips" || f.category === "allow" ? "" : f.category;
+    $("fe-weight").value = f.weight; $("fe-on").checked = f.enabled; feKindUi(); feOut("");
+    $("fe-reset").hidden = !(f.source === "yaml" && f.edited);
+    $("fe-del").hidden = f.source !== "custom";
+    $("fe-edit").showModal();
+  }
+  const feBody = () => ({ name: FE.name, url: $("fe-url").value.trim(), kind: $("fe-kind").value, category: $("fe-cat").value.trim(), weight: +$("fe-weight").value || 1, enabled: $("fe-on").checked });
+  async function runTest(b, out) {
+    out(`<span class="muted">Downloading …</span>`);
+    try {
+      const r = await api("/api/feedtest", { url: b.url, kind: b.kind });
+      if (!r.ok) { out(`<span class="crit"><b aria-hidden="true">✕</b> ${esc(r.error)}</span>`); return false; }
+      out(`<span class="ok"><b aria-hidden="true">✓</b> ${fmt(r.entries)} valid entries (${(r.bytes / 1024).toFixed(0)} KB, ${r.seconds} s)</span>
+        ${r.already_blocked_pct != null ? `<div class="small">${r.already_blocked_pct} % are already blocked by your other feeds, about <b>${fmt(r.new_estimate)}</b> would be new.</div>` : ""}
+        <div class="small muted">Sample: ${r.sample.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>`);
+      return true;
+    } catch (e) { out(`<span class="crit"><b aria-hidden="true">✕</b> ${esc(e.message)}</span>`); return false; }
+  }
+  $("fe-test").addEventListener("click", () => runTest(feBody(), feOut));
+  $("fe-cancel").addEventListener("click", () => $("fe-edit").close());
+  $("fe-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const b = feBody();
+    if (b.url !== FE.url || b.kind !== FE.kind) { if (!(await runTest(b, feOut))) return; }      // a changed source must download and parse first
+    const ok = await saveSetting({ op: "edit_feed", ...b, rebuild: true }, null);
+    if (ok) { $("fe-edit").close(); setTimeout(pollBuild, 1500); }
+  });
+  $("fe-reset").addEventListener("click", async () => {
+    if (!(await window.WW.ask("Back to shipped values?", `${FE.name}: URL, type and category return to the values shipped with wardwire.`, "Reset"))) return;
+    if (await saveSetting({ op: "reset_feed", name: FE.name, rebuild: true }, null)) { $("fe-edit").close(); setTimeout(pollBuild, 1500); }
+  });
+  $("fe-del").addEventListener("click", async () => {
+    if (!(await window.WW.ask("Remove this feed?", `${FE.name}\n${FE.url}`, "Remove"))) return;
+    if (await saveSetting({ op: "delete_feed", name: FE.name, rebuild: true }, null)) { $("fe-edit").close(); setTimeout(pollBuild, 1500); }
+  });
+
   $("ff-kind").addEventListener("change", () => { $("ff-cat-wrap").hidden = $("ff-kind").value !== "domain"; });
   function feedBody() {
     return { name: $("ff-name").value.trim(), url: $("ff-url").value.trim(), kind: $("ff-kind").value, category: $("ff-cat").value.trim(), weight: +$("ff-weight").value || 1 };
@@ -234,6 +277,7 @@
   $("feed-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const out = $("ff-result");
+    if (!(await runTest(feedBody(), (h) => { out.innerHTML = h; }))) return;      // a new feed must download and parse first
     try {
       await api("/api/settings", { op: "add_feed", ...feedBody(), rebuild: true });
       out.innerHTML = `<span class="ok"><b aria-hidden="true">✓</b> Feed saved, a rebuild was started.</span>`;

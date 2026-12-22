@@ -449,8 +449,8 @@ select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px
 .rl-pager button:disabled { opacity: .45; cursor: default; }
 .rlhits { margin: 4px 0 10px; padding-left: 18px; }
 .rlhits li { margin: 3px 0; }
-dialog#rl-edit { width: min(640px, calc(100vw - 24px)); padding: 16px 18px; border: 1px solid var(--axis); border-radius: 12px; background: var(--surface); color: var(--ink); }
-dialog#rl-edit::backdrop { background: rgba(0,0,0,.5); }
+dialog#rl-edit, dialog#fe-edit { width: min(640px, calc(100vw - 24px)); padding: 16px 18px; border: 1px solid var(--axis); border-radius: 12px; background: var(--surface); color: var(--ink); }
+dialog#rl-edit::backdrop, dialog#fe-edit::backdrop { background: rgba(0,0,0,.5); }
 .rle-grid { margin: 8px 0 10px; }
 .rle-groups { border: 0; padding: 0; margin: 0; }
 .rle-groups label { display: inline-block; margin-right: 12px; }
@@ -495,3 +495,10 @@ svg .cc:hover, svg .cc:focus-visible { stroke: var(--ink); stroke-width: 1.2; ou
 .rd-row { cursor: pointer; } .rd-row:hover, .rd-row:focus-visible { background: var(--hover, rgba(128,128,128,.12)); outline: none; }
 .rd-detail td { background: var(--surface2, rgba(128,128,128,.08)); padding: 8px 12px; }
 .rd-b td:first-child { border-left: 3px solid var(--crit); } .rd-a td:first-child { border-left: 3px solid var(--good); }
+
+/* 0.19.0 feed editor dialog (same look as the rule editor) */
+#fe-edit input[type=checkbox] { width: auto; margin: 0 6px 0 0; }
+#fe-edit select, #fe-edit input[type=text], #fe-edit input[type=number] { width: 100%; padding: 6px 8px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+#fe-edit input[readonly] { background: var(--surface2); color: var(--ink2); }
+#fe-edit .formbtns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+#fe-edit .formbtns .btn { padding: 8px 14px; min-width: 104px; font-size: inherit; font-weight: 600; text-align: center; }

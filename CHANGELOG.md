@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.0
+- **Feeds editor.** Every feed row has an **Edit** button (replacing the weight prompt). The dialog changes URL, type, category, weight and enabled for **any** feed, built-in ones included. Changes to built-in feeds are stored as overrides in the dashboard settings (the shipped `feeds.yaml` is never touched), so they survive updates; a dot on the button marks an edited feed, and **Back to shipped values** undoes the URL/type/category override. Feeds you added can also be removed there; built-in feeds can be disabled.
+- **Test before save.** Changing a URL or type, and adding a feed, first downloads and parses the source; saving is refused when nothing valid comes back. The preview shows entry count, size, how much is already blocked and a sample.
+- The name of a feed is fixed (history and statistics hang on it). Export/import of settings includes the overrides.
+
 ## 0.18.2
 - **Radar on the Overview is readable:** in Radar style the land is drawn neutral grey instead of the red/amber palette (which hid the pulses), and the lines and dots are thicker and clearer.
 

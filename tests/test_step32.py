@@ -84,3 +84,27 @@ def test_ui_has_own_lists_card():
     assert 'id="ol-card"' in (web / "index.html").read_text(encoding="utf-8")
     js = (web / "panels6.js").read_text(encoding="utf-8")
     assert "/api/own" in js and "check_only" in js
+
+
+# ------------------------------------------------------------------ 0.21.0: per-user layout
+def test_prefs_layout_roundtrip_and_cleaning(env):
+    from wardwire import prefs
+    cfg = env.cfg
+    raw = {"overview": {"order": ["kpis", "banner", "bad id!", "kpis"], "hidden": ["lookup"], "span": {"kpis": 3, "x": 5, "y": True}},
+           "nope": {"order": ["a"]}}
+    u = prefs.set_key(cfg, "u1", "layout", raw)
+    assert u["layout"] == {"overview": {"order": ["kpis", "banner"], "hidden": ["lookup"], "span": {"kpis": 3}}}
+    assert prefs.get(cfg, "u2") == {}                                  # every user has their own
+    assert prefs.get(cfg, "u1")["layout"]["overview"]["hidden"] == ["lookup"]
+    with pytest.raises(prefs.PrefsError):
+        prefs.set_key(cfg, "u1", "other", {})
+    with pytest.raises(prefs.PrefsError):
+        prefs.set_key(cfg, "u1", "layout", ["x"])
+
+
+def test_layout_ui_files():
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "web"
+    assert '/static/layout.js' in (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "layout.js").read_text(encoding="utf-8")
+    assert "/api/prefs" in js and "wl-tools" in js and "dragover" in js

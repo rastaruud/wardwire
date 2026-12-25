@@ -528,3 +528,25 @@ dialog#ol-newdlg::backdrop { background: rgba(0,0,0,.5); }
 #ol-card .olrow .btn { align-self: flex-end; margin: 0; }
 #ol-card .olrow > span { align-self: center; }
 #ol-card .olrow input[type=search] { width: 100%; }
+
+/* 0.21.0 page layout (tablet and desktop; the phone keeps the old single column) */
+.wl-bar { display: none; }
+@media (min-width: 701px) {
+  .panel.wl { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .panel.wl > * { grid-column: 1 / -1; order: -1; }
+  .panel.wl > [data-wl] { grid-column: span var(--wl-s, 6); order: var(--wl-o, 0); }
+  .panel.wl > .wl-diss { display: contents; }
+  .panel.wl > .wl-diss > [data-wl] { grid-column: span var(--wl-s, 3); order: var(--wl-o, 0); height: auto; }
+  .panel.wl > .wl-bar { display: flex; order: -9; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; margin: -6px 0 -6px; }
+  .wl-edit-btn { opacity: .6; } .wl-edit-btn:hover, .wl-edit-btn:focus-visible { opacity: 1; }
+  .panel.wl-editing > .wl-bar { justify-content: space-between; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); position: sticky; top: 0; z-index: 20; margin: 0; }
+  .panel.wl-editing > [data-wl], .panel.wl-editing > .wl-diss > [data-wl] { position: relative; outline: 2px dashed var(--axis); outline-offset: 3px; min-height: 56px; }
+  .wl-tools { position: absolute; top: 4px; right: 4px; z-index: 10; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  .wl-tools button, .wl-handle { min-width: 26px; height: 26px; padding: 0 4px; border: 0; border-radius: 4px; background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .wl-tools button:hover, .wl-tools button:focus-visible { background: var(--surface2, rgba(128,128,128,.2)); }
+  .wl-handle { cursor: grab; } .wl-drag { opacity: .4; }
+  .wl-before { box-shadow: -6px 0 0 0 var(--accent), 0 -6px 0 0 transparent; } .wl-after { box-shadow: 6px 0 0 0 var(--accent); }
+}
+@media (min-width: 701px) and (max-width: 900px) {          /* narrow tablets: widgets stack, the order still applies */
+  .panel.wl > [data-wl], .panel.wl > .wl-diss > [data-wl] { grid-column: 1 / -1; }
+}

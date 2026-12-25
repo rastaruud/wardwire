@@ -226,6 +226,9 @@ Maps have a style switch (Shaded, Bubbles, Cartogram). Click a country for a sid
 ## Feeds editor (0.19.0)
 Feeds tab, **Edit** on any row: URL, type, category, weight, enabled. Built-in feeds are saved as overrides in the dashboard settings (feeds.yaml stays untouched, "Back to shipped values" resets). A changed URL/type or a new feed must download and parse first. Applies on the next build (a rebuild is started).
 
+## Page layout (0.21.0)
+**Edit layout** on each page: move, resize, hide and add widgets. Stored per user on the server (`state/prefs.json`), not part of the settings export. Phone view unchanged.
+
 ## Own block lists (domains-socialmedia.txt)
 
 A file `block-<category>.txt` creates the list `domains-<category>.txt`. The bundled `config/block-socialmedia.txt` gives `domains-socialmedia.txt`. You can change it without touching the file: Feeds tab, card **Own lists** (overlay with add, switch off, reset, new lists). To replace the file itself, copy it into the mounted config folder (`/config`, see the stack file) and edit it there; the file in the config folder replaces the bundled one.

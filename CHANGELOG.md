@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0
+- **Edit layout on every page** (Overview, Pi-hole, Radar, Feeds, Lists, Rules, Logs; tablet and desktop). The button at the top right of each page switches to edit mode: drag a widget by its ⠿ handle (or use ◀ ▶), resize it (⅓ ½ ⅔ full width), hide it with ✕, add hidden widgets back from "Add widget", or reset the page. Cards that used to sit side by side are now separate widgets.
+- **The layout belongs to your account** and is stored on the server (`state/prefs.json`, new endpoint `/api/prefs`), so it follows you to other browsers. Every user, also read-only ones, has their own. Settings has "Reset all pages".
+- The old per-browser Customize list is replaced; hidden widgets from it are taken over once. The phone layout is unchanged (single column in the original order; hidden widgets stay hidden). On narrow tablets (up to 900 px) widgets stack, the order still applies.
+
 ## 0.20.1
 - Own lists: buttons and fields in the card sit level with each other; one wording for your entries: **own** (was "yours" / "mine").
 

@@ -35,7 +35,7 @@
   <a href="#settings" data-tab="settings" title="Settings"><svg class="ic2" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span>Settings</span></a>
   <span class="spacer"></span>
   <button id="menubtn" class="menubtn" type="button" aria-haspopup="dialog" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
-  <button id="customize" class="btn ghost" type="button" aria-haspopup="dialog" aria-expanded="false">Customize</button>
+  <button id="customize" class="btn ghost" hidden type="button" aria-haspopup="dialog" aria-expanded="false">Customize</button>
   <button id="navtoggle" class="colbtn" type="button" aria-label="Collapse menu" aria-expanded="true"><svg class="ic2" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Collapse menu</span></button>
 </nav>
 <div id="menubackdrop" hidden></div>
@@ -368,9 +368,9 @@
     </section>
     <section class="card" id="layout-card">
       <h2>Dashboard layout</h2>
-      <p class="muted small">Choose which widgets appear on the dashboard. Saved in this browser only. The Customize button at the top does the same.</p>
-      <div id="cust-inline" class="custgrid"></div>
-      <div class="inline" style="margin-top:10px"><button class="btn ghost small" id="cust-all2" type="button">Show all</button></div>
+      <p class="muted small">Every page has an <b>Edit layout</b> button (tablet and desktop): move, resize, hide and add back widgets. The layout belongs to your account and follows you to other browsers. The phone layout is not changed.</p>
+      <div class="inline"><button class="btn ghost small" id="wl-reset-all" type="button">Reset all pages to default</button></div>
+      <div id="cust-inline" hidden></div><button id="cust-all2" type="button" hidden></button>
     </section>
     <div class="grid two even">
       <section class="card">
@@ -541,5 +541,6 @@
 <script src="/static/panels4.js"></script>
 <script src="/static/panels5.js"></script>
 <script src="/static/panels6.js"></script>
+<script src="/static/layout.js"></script>
 </body>
 </html>

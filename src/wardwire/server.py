@@ -23,7 +23,7 @@ import hmac
 import os
 import time
 
-from . import ownlists as ownlistsmod, alerts as alertsmod, audit as auditmod, build as buildmod, connections, sync as syncmod, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, rules as rulesmod, settings as settingsmod
+from . import ownlists as ownlistsmod, prefs as prefsmod, alerts as alertsmod, audit as auditmod, build as buildmod, connections, sync as syncmod, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, rules as rulesmod, settings as settingsmod
 from .auth import SESSION_TTL, Auth, AuthError
 from .config import Config
 from .lookup import Lookup
@@ -384,6 +384,9 @@ def make_handler(app: App):
                 self._json(200, {"enabled": True, "nodes": view, "state": rulesmod.load_state(cfg.state_dir), "groups": gnames,
                                  "merged": app.pihole.rules_merged(force=bool(q.get("refresh")))})
                 return True
+            if path == "/api/prefs":
+                self._json(200, prefsmod.get(cfg, s["user_id"]))
+                return True
             if path == "/api/own":
                 self._json(200, ownlistsmod.view(cfg))
                 return True
@@ -568,7 +571,7 @@ def make_handler(app: App):
                 s = self._need("full")
                 b = self._body()
                 user = s["username"]
-                if s.get("role") != "admin" and path != "/api/dnstest":
+                if s.get("role") != "admin" and path not in ("/api/dnstest", "/api/prefs"):
                     return self._json(403, {"error": "Admin role required"})
                 if path == "/api/users":
                     return self._users_op(s, b, ip)
@@ -576,6 +579,12 @@ def make_handler(app: App):
                     return self._json(409, {"error": "These settings are managed by the primary instance (SYNC_FROM)."})
                 if path == "/api/rules":
                     return self._rules_op(b, user, ip)
+                if path == "/api/prefs":
+                    try:
+                        u = prefsmod.set_key(cfg, s["user_id"], str(b.get("key", "")), b.get("value"))
+                    except prefsmod.PrefsError as e:
+                        return self._json(400, {"error": str(e)})
+                    return self._json(200, {"ok": True, **u})
                 if path == "/api/own":
                     if syncmod.is_replica():
                         return self._json(409, {"error": "These settings are managed by the primary instance (SYNC_FROM)."})

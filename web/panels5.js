@@ -83,29 +83,27 @@
   $("rd-tog").addEventListener("click", () => { store("ww-log-open", logOpen() ? "0" : "1"); applyLogOpen(); });
   applyLogOpen();
 
-  // home country: region of the browser language, changeable
-  const HOME = ["CH", "DE", "AT", "FR", "IT", "GB", "US", "NL", "ES", "CA", "AU", "SE", "NO", "DK", "PL"];
-  function homeSetup() {
-    const guess = ((navigator.language || "en-US").split("-")[1] || "CH").toUpperCase();
-    const cur = fetchStore("ww-home", HOME.includes(guess) ? guess : "CH");
-    $("rd-home").innerHTML = HOME.map((c) => `<option value="${c}" ${c === cur ? "selected" : ""}>${esc(cname(c))}</option>`).join("");
-  }
-  $("rd-home").addEventListener("change", (e) => store("ww-home", e.target.value));
+  // home = region of the browser language (blocked requests flash there); no setting
+  const homeCc = () => ((navigator.language || "en-US").split("-")[1] || "CH").toUpperCase();
+  function homeSetup() {}
   // "Show": all origins (empty selection) or any number of countries
   let SHOW = [];
   try { SHOW = JSON.parse(fetchStore("ww-radar-countries", "[]")); if (!Array.isArray(SHOW)) SHOW = []; } catch { SHOW = []; }
   R.show = new Set(SHOW);
-  window.WW.multiDrop($("rd-scope"), { all: "All origins", selected: SHOW, noItems: "Loading",
+  const MD = [];
+  const mdOpts = { all: "All origins", selected: SHOW, noItems: "Loading",
     items: () => { const n = (window.WW.names() || { names: {} }).names || {}; return Object.keys(n).filter((c) => c.length === 2).map((c) => ({ v: c, l: n[c] })).sort((a, b) => a.l.localeCompare(b.l)); },
-    onChange: (a) => { R.show = new Set(a); store("ww-radar-countries", JSON.stringify(a)); R.queue.length = 0; } });
+    onChange: (a) => { R.show = new Set(a); store("ww-radar-countries", JSON.stringify(a)); R.queue.length = 0; for (const m of MD) if (m.get().join() !== a.join()) m.set(a); } };
+  for (const id of ["rd-scope", "ov-scope"]) MD.push(window.WW.multiDrop($(id), mdOpts));
   $("rd-live").checked = fetchStore("ww-radar-live", "0") === "1";
   R.live = $("rd-live").checked;
   $("rd-trails").value = fetchStore("ww-radar-trails", "1");
-  $("rd-trails").addEventListener("change", (e) => store("ww-radar-trails", e.target.value));
+  $("ov-trails").value = $("rd-trails").value; $("ov-live").checked = R.live;
+  for (const id of ["rd-trails", "ov-trails"]) $(id).addEventListener("change", (e) => { store("ww-radar-trails", e.target.value); $("rd-trails").value = $("ov-trails").value = e.target.value; });
   $("rd-hide").checked = fetchStore("ww-radar-hide", "0") === "1";
   $("rd-hide").addEventListener("change", (e) => { store("ww-radar-hide", $("rd-hide").checked ? "1" : "0"); renderLog(); });
   $("rd-filter").addEventListener("change", renderLog);
-  $("rd-live").addEventListener("change", () => { R.live = $("rd-live").checked; store("ww-radar-live", R.live ? "1" : "0"); schedule(true); });
+  for (const id of ["rd-live", "ov-live"]) $(id).addEventListener("change", (e) => { $("rd-live").checked = $("ov-live").checked = e.target.checked; R.live = $("rd-live").checked; store("ww-radar-live", R.live ? "1" : "0"); schedule(true); });
   $("rd-pause").addEventListener("click", () => { R.paused = !R.paused; $("rd-pause").textContent = R.paused ? "Resume" : "Pause"; if (!R.paused) renderLog(); });
 
   async function centroids() {
@@ -132,7 +130,7 @@
   function pulse(ev) {
     const rdp = $("rd-pulses"), onRadar = !!(rdp && rdp.getBoundingClientRect().width > 0);
     const svg = onRadar ? rdp : $("ov-pulses"); if (!svg) return;
-    const home = R.cent[$("rd-home").value] || [480, 240];
+    const home = R.cent[homeCc()] || R.cent.CH || [480, 240];
     const blocked = ev.s === "b";
     if (onRadar && R.show.size && !blocked && !R.show.has(ev.cc)) return;   // Radar page only: chosen countries; the Overview map always shows everything
     const at = blocked ? home : (R.cent[ev.cc] || null);
@@ -278,4 +276,11 @@
     if (e.detail === "radar") enter(); else schedule(false); if (e.detail !== "overview") closePanel(); });
   document.addEventListener("ww:mapstyle", () => { if (!ovWanted()) { clearTimeout(R.timer); R.timer = null; } });
   if (location.hash === "#radar") enter();
+})();
+
+// Overview: the radar settings bar shows while the Overview is being edited and the map style is Radar
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const sync = () => { const b = $("ov-radar-set"); let m = "shaded"; try { m = localStorage.getItem("ww-mapstyle") || m; } catch {} if (b) b.hidden = m !== "radar"; };
+  document.addEventListener("ww:mapstyle", sync); document.addEventListener("ww:tab", sync); sync();
 })();

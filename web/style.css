@@ -586,3 +586,13 @@ a.btn { display: inline-flex; }
 /* lists page: click-to-copy address */
 code.copyurl { cursor: pointer; position: relative; }
 code.copyurl:hover::after { content: attr(data-tip); position: absolute; left: 0; top: -26px; background: var(--ink); color: var(--surface); padding: 2px 8px; border-radius: 4px; font: 12px/1.6 inherit; white-space: nowrap; pointer-events: none; }
+
+/* 0.21.3 checkbox rows in the multi dropdowns: box left, text next to it */
+.md-panel .md-row { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; text-align: left; gap: 10px; margin: 0; }
+.md-panel .md-row input[type="checkbox"] { width: 16px; height: 16px; flex: none; margin: 0; padding: 0; }
+.md-panel .md-new input[type="text"] { width: auto; }
+
+/* 0.21.4 radar settings on the Overview, only while editing the page */
+.rd-ovset { display: none; align-items: flex-end; gap: 14px; padding: 10px 12px; margin: 8px 0; border: 1px dashed var(--border); border-radius: 8px; }
+.wl-editing .rd-ovset:not([hidden]) { display: flex; }
+.rd-ovset .field { margin-bottom: 0; }

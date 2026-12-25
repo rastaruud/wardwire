@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.4
+- Radar page: the Home dropdown is gone. Blocked requests flash at the country of the browser language (fallback Switzerland).
+- Overview: while the page is being edited (Edit button) and the map style is Radar (live), a "Radar settings" bar appears above the map with Live, Trails and Show. It shares the settings with the Radar page.
+
+## 0.21.3
+- Multi-select dropdowns (Radar "Show", Rules "Group" and "Tags"): checkbox on the left, text next to it, list left-aligned.
+
 ## 0.21.2
 - Buttons that are links (Download, Account) now have their text centred like all other buttons.
 - Radar page: "Show" is a dropdown with checkboxes: all origins or any number of countries (remembered). The Overview radar always shows all activity.

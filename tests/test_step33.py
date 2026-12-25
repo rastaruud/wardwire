@@ -14,3 +14,8 @@ def test_ui_files():
     assert "a.btn { display: inline-flex; }" in (W / "style.css").read_text()
     p5 = (W / "panels5.js").read_text()
     assert "R.show" in p5 and "onRadar" in p5
+
+
+def test_no_home_dropdown_and_overview_settings():
+    html = (W / "index.html").read_text()
+    assert 'id="rd-home"' not in html and 'id="ov-radar-set"' in html and 'id="ov-scope"' in html

@@ -257,7 +257,7 @@
       const flag = f.held ? `<span class="warn"><b aria-hidden="true">!</b> held</span>` : f.changed ? `<span class="ok"><b aria-hidden="true">✓</b> updated</span>` : `<span class="muted">unchanged</span>`;
       return `<div class="file"><div class="head"><span><b>${esc(f.file)}</b> <span class="muted">· ${fmt(f.entries)} entries · ${(f.bytes / 1024).toFixed(0)} KB</span></span>${flag}</div>
         <div class="small muted">${esc(f.desc)}</div>
-        <div class="small"><code>${esc(url)}</code> <button class="btn ghost small" data-copy="${esc(url)}">Copy</button></div>
+        <div class="small"><code class="copyurl" tabindex="0" role="button" data-copy="${esc(url)}" data-tip="Click to copy">${esc(url)}</code></div>
         <div class="fetches">${fe || "Not fetched by anyone yet."}</div></div>`;
     }).join("");
   }
@@ -431,7 +431,7 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-copy]");
     if (!b) return;
-    const done = () => { const o = b.textContent; b.textContent = "Copied"; setTimeout(() => (b.textContent = o), 1200); };
+    const done = () => { const o = b.dataset.tip; if (!o) return; b.dataset.tip = "Copied"; setTimeout(() => (b.dataset.tip = o), 1200); };
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(b.dataset.copy).then(done, () => {});
     else { const ta = document.createElement("textarea"); ta.value = b.dataset.copy; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch {} ta.remove(); }
   });

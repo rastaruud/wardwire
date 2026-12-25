@@ -566,3 +566,23 @@ select:not([multiple]) { appearance: none; -webkit-appearance: none;
 dialog .formbtns .btn, .formbtns .btn { height: var(--ctl-h); padding: 0 14px; }
 .wl-tools button { height: 26px; }
 label[hidden], .field[hidden] { display: none !important; }
+
+/* 0.21.2 */
+a.btn { display: inline-flex; }
+.md { position: relative; }
+.md-btn { box-sizing: border-box; height: var(--ctl-h); width: 100%; min-width: 150px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px 0 10px; text-align: left;
+  background: var(--surface2); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; font: inherit; cursor: pointer; }
+.md-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-ar { width: 12px; height: 8px; flex: none; margin-right: 4px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center; }
+.md-panel { position: absolute; z-index: 30; left: 0; top: calc(100% + 4px); min-width: 100%; width: max-content; max-width: 320px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.md-panel[hidden] { display: none; }
+.md-list { max-height: 260px; overflow: auto; }
+.md-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--ink); }
+.md-row:hover { background: var(--surface2); }
+.md-all { border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; margin-bottom: 4px; font-weight: 600; }
+.md-new { display: flex; gap: 6px; align-items: center; padding: 8px 2px 2px; border-top: 1px solid var(--border); margin-top: 4px; }
+.md-new input { flex: 1; min-width: 0; }
+.md-new .btn { width: 32px; padding: 0; }
+/* lists page: click-to-copy address */
+code.copyurl { cursor: pointer; position: relative; }
+code.copyurl:hover::after { content: attr(data-tip); position: absolute; left: 0; top: -26px; background: var(--ink); color: var(--surface); padding: 2px 8px; border-radius: 4px; font: 12px/1.6 inherit; white-space: nowrap; pointer-events: none; }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.2
+- Buttons that are links (Download, Account) now have their text centred like all other buttons.
+- Radar page: "Show" is a dropdown with checkboxes: all origins or any number of countries (remembered). The Overview radar always shows all activity.
+- Lists page: the Copy buttons are gone; hover an address to see "Click to copy", click to copy.
+- Pi-hole rules: the Group field only appears when there is more than one group, as a dropdown with checkboxes. Tags (the note of a rule) are a dropdown of the tags already in use plus a box with ✓ / ✕ to add a new one.
+
 ## 0.21.1
 - **One control size everywhere:** buttons, dropdowns and text fields are all 36 px high (small buttons 32, table buttons 28); primary and ghost buttons now have the same border, so Add and Check are exactly equal.
 - **All dropdown arrows** have clear space to the right edge.

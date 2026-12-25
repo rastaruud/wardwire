@@ -257,8 +257,8 @@
         <label class="field">Action<select id="rl-type"><option value="allow">Allow</option><option value="deny">Block</option></select></label>
         <label class="field">Input<select id="rl-mode"><option value="domain">Domain or TLD (with subdomains)</option><option value="exact">Exact domain only</option><option value="regex">Raw regex</option></select></label>
         <label class="field wideurl">Value<input id="rl-value" type="text" placeholder="cloud.microsoft" spellcheck="false" maxlength="500"></label>
-        <label class="field">Group<select id="rl-groups" multiple size="3" aria-label="Pi-hole groups"></select></label>
-        <label class="field">Note<input id="rl-note" type="text" maxlength="100" placeholder="optional"></label>
+        <div class="field" id="rl-groupf" hidden>Group<div id="rl-groups" aria-label="Pi-hole groups"></div></div>
+        <div class="field">Tags<div id="rl-tags" aria-label="Tags"></div></div>
         <label class="field">Pi-hole<select id="rl-node"><option value="all">all</option></select></label>
         <div class="formbtns"><button class="btn" id="rl-add" type="submit">Add rule</button></div>
         <div id="rl-result" class="ffresult" aria-live="polite"></div>
@@ -291,7 +291,7 @@
           <label class="alrow" title="Ask the Pi-holes every 10 seconds instead of once a minute"><input type="checkbox" id="rd-live"> Live (every 10 s)</label>
           <label class="field">Trails<select id="rd-trails"><option value="1">On</option><option value="0">Off</option></select></label>
           <label class="field">Home<select id="rd-home" aria-label="Home country"></select></label>
-          <label class="field">Show<select id="rd-scope" aria-label="Which countries to show"><option value="all">All origins</option><option value="home">Home country only</option></select></label>
+          <div class="field">Show<div id="rd-scope" aria-label="Which countries to show"></div></div>
           <button class="btn ghost small" id="rd-pause" type="button">Pause</button>
         </div>
       </div>
@@ -536,6 +536,7 @@
 <script src="/static/vendor/d3.min.js"></script>
 <script src="/static/vendor/topojson-client.min.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/multidrop.js"></script>
 <script src="/static/panels.js"></script>
 <script src="/static/panels2.js"></script>
 <script src="/static/panels3.js"></script>

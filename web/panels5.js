@@ -91,8 +91,13 @@
     $("rd-home").innerHTML = HOME.map((c) => `<option value="${c}" ${c === cur ? "selected" : ""}>${esc(cname(c))}</option>`).join("");
   }
   $("rd-home").addEventListener("change", (e) => store("ww-home", e.target.value));
-  $("rd-scope").value = fetchStore("ww-radar-scope", "all");
-  $("rd-scope").addEventListener("change", (e) => { store("ww-radar-scope", e.target.value); R.queue.length = 0; });
+  // "Show": all origins (empty selection) or any number of countries
+  let SHOW = [];
+  try { SHOW = JSON.parse(fetchStore("ww-radar-countries", "[]")); if (!Array.isArray(SHOW)) SHOW = []; } catch { SHOW = []; }
+  R.show = new Set(SHOW);
+  window.WW.multiDrop($("rd-scope"), { all: "All origins", selected: SHOW, noItems: "Loading",
+    items: () => { const n = (window.WW.names() || { names: {} }).names || {}; return Object.keys(n).filter((c) => c.length === 2).map((c) => ({ v: c, l: n[c] })).sort((a, b) => a.l.localeCompare(b.l)); },
+    onChange: (a) => { R.show = new Set(a); store("ww-radar-countries", JSON.stringify(a)); R.queue.length = 0; } });
   $("rd-live").checked = fetchStore("ww-radar-live", "0") === "1";
   R.live = $("rd-live").checked;
   $("rd-trails").value = fetchStore("ww-radar-trails", "1");
@@ -125,10 +130,11 @@
   }
 
   function pulse(ev) {
-    const svg = $("rd-pulses") || $("ov-pulses"); if (!svg) return;
+    const rdp = $("rd-pulses"), onRadar = !!(rdp && rdp.getBoundingClientRect().width > 0);
+    const svg = onRadar ? rdp : $("ov-pulses"); if (!svg) return;
     const home = R.cent[$("rd-home").value] || [480, 240];
     const blocked = ev.s === "b";
-    if ($("rd-scope").value === "home" && !blocked && ev.cc !== $("rd-home").value) return;   // "Home country only": hide the other origins
+    if (onRadar && R.show.size && !blocked && !R.show.has(ev.cc)) return;   // Radar page only: chosen countries; the Overview map always shows everything
     const at = blocked ? home : (R.cent[ev.cc] || null);
     if (!at) return;
     const first = !blocked && ev.cc && !R.seenCc.has(ev.cc);

@@ -25,6 +25,7 @@
   try { const v = +localStorage.getItem("ww-rules-size"); if (SIZES.includes(v)) SIZE = v; } catch {}
   $("rl-size").value = String(SIZE);
 
+  let GD = null, TD = null;
   async function load(refresh) {
     try { DATA = await api("/api/rules" + (refresh ? "?refresh=1" : "")); } catch (e) { $("rl-sub").textContent = e.message; return; }
     if (!DATA.enabled) {
@@ -32,9 +33,12 @@
       $("rl-table").innerHTML = "";
       return;
     }
-    const gs = $("rl-groups");
-    const keep = new Set([...gs.selectedOptions].map((o) => o.value));
-    gs.innerHTML = DATA.groups.map((g) => `<option value="${esc(g)}" ${keep.size ? (keep.has(g) ? "selected" : "") : (g === "Default" ? "selected" : "")}>${esc(g)}</option>`).join("");
+    // group dropdown only when there is a choice; tags = the words already used in rule notes + new ones
+    const gl = DATA.groups || [];
+    $("rl-groupf").hidden = gl.length < 2;
+    if (!GD) GD = WW.multiDrop($("rl-groups"), { items: () => (DATA.groups || []).map((g) => ({ v: g, l: g })), selected: ["Default"], empty: "Default" });
+    else if (!GD.get().every((g) => gl.includes(g))) GD.set(gl.includes("Default") ? ["Default"] : []);
+    if (!TD) TD = WW.multiDrop($("rl-tags"), { items: () => existingTags(), selected: [], empty: "none", allowNew: "New tag", noItems: "No tags yet" });
     const ns = $("rl-node");
     const cur = ns.value;
     ns.innerHTML = `<option value="all">all</option>` + Object.keys(DATA.nodes).map((n) => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
@@ -194,9 +198,20 @@
   };
   window.WW.openRules = (q) => { WANTQ = String(q || ""); if (location.hash === "#rules") load(); else location.hash = "#rules"; };
 
+  function existingTags() {
+    const set = new Set();
+    for (const r of (DATA && DATA.merged && DATA.merged.rules) || []) {
+      const c = (r.comment || "").replace(/^wardwire:?\s*/, "");
+      for (const t of c.split(",")) { const v = t.trim(); if (v && v.length <= 40) set.add(v); }
+    }
+    return [...set].sort((a, b) => a.localeCompare(b)).map((v) => ({ v, l: v }));
+  }
+
   function body() {
+    const gl = (DATA && DATA.groups) || [];
+    const groups = gl.length < 2 ? gl.slice(0, 1) : GD.get();
     return { op: "add", type: $("rl-type").value, mode: $("rl-mode").value, value: $("rl-value").value, node: $("rl-node").value,
-             groups: [...$("rl-groups").selectedOptions].map((o) => o.value), note: $("rl-note").value };
+             groups, note: TD.get().join(", ").slice(0, 100) };
   }
 
   function confirmBox(j) {

@@ -222,6 +222,9 @@ def update(cfg: Config, op: str, data: dict) -> dict:
         else:
             raise SettingsError("Unknown operation")
         save(cfg, s)
+        if op in ("add_feed", "delete_feed", "reset_feed") or (op == "edit_feed" and any(k in data for k in ("url", "kind", "category", "enabled"))):
+            from . import build as _b          # a feed change is intended: lists may legitimately shrink once
+            _b.accept_shrink(cfg, ["*"])
         return s
 
 

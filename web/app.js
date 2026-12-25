@@ -267,7 +267,8 @@
       const li = (a) => a.map((x) => `<li><code>${esc(x)}</code></li>`).join("");
       return `<div class="file"><div class="head"><b>${esc(f.file)}</b>
         <span><span class="up">+${fmt(f.added)}</span> · <span class="down">−${fmt(f.removed)}</span></span></div>
-        ${f.held ? `<div class="warn small"><b aria-hidden="true">!</b> The new list would have only ${fmt(f.computed)} entries; the old version stays active.</div>` : ""}
+        ${f.held ? `<div class="warn small"><b aria-hidden="true">!</b> The new list would have only ${fmt(f.computed)} entries; the old version stays active.
+          ${!document.body.classList.contains("ro") ? `<button class="btn small" data-shrink="${esc(f.file)}" type="button">Accept the smaller list</button>` : ""}</div>` : ""}
         ${f.added ? `<details><summary>Added (${Math.min(50, f.added)} of ${fmt(f.added)})</summary><ul>${li(f.added_sample)}</ul></details>` : ""}
         ${f.removed ? `<details><summary>Removed (${Math.min(50, f.removed)} of ${fmt(f.removed)})</summary><ul>${li(f.removed_sample)}</ul></details>` : ""}</div>`;
     });

@@ -83,6 +83,15 @@
     catch (er) { b.disabled = false; alert(er.message); }
   });
 
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-shrink]");
+    if (!b) return;
+    if (!(await window.WW.ask("Accept the smaller list?", `${b.dataset.shrink} becomes much smaller than the version now in use. The next build publishes it. Only do this if the shrink is intended (for example after you moved or disabled a feed).`, "Accept"))) return;
+    b.disabled = true;
+    try { await api("/api/shrink/accept", { file: b.dataset.shrink }); b.textContent = "Accepted, rebuilding …"; document.dispatchEvent(new Event("ww:refresh")); }
+    catch (er) { b.disabled = false; alert(er.message); }
+  });
+
   // ------------------------------------------------------------ export
   function setupExport() {
     const cats = [...new Set((D.feeds || []).filter((f) => f.kind === "domain" && f.category).map((f) => f.category))].sort();

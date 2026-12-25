@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.4
+- **Shrink guard can be approved.** A list that becomes much smaller than the published one (less than half) is held back; until now this could only be solved by hand, so an intended change (e.g. a feed moved out of a category) kept the old list forever. In the changes list on the Overview a held list now has **Accept the smaller list**; the next build publishes it (one time only).
+- Editing, adding, removing or resetting a feed (URL, type, category, enabled) approves one shrink automatically, because you asked for that change. A feed that itself shrinks suspiciously is still rejected.
+
+## 0.19.3
+- **Fix: Overview radar was dead after switching tabs** (it only came back with F5). Returning to the Overview now polls at once and puts the overlay back on the map if needed.
+- Export dropdown arrows moved further in from the border.
+
 ## 0.19.2
 - **Fix: with Map style "Radar (live)" saved, the Overview showed no pulses after loading the page** until you reloaded or switched the style. The radar code loads after the first map drawing; it now attaches to the map as soon as it is there.
 - The dropdown arrows in the Export row sit inside the field instead of at the border.

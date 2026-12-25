@@ -239,6 +239,33 @@ def _read_entries(path: Path) -> set | None:
     return {ln for ln in path.read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")}
 
 
+_ACCEPT: set = set()      # list files whose shrink was approved for this build ("*" = all)
+
+
+def accept_path(cfg: Config) -> Path:
+    return cfg.state_dir / "accept_shrink.json"
+
+
+def accept_shrink(cfg: Config, names) -> None:
+    """The user (or a feed edit) says: the next build may publish a much smaller list."""
+    p = accept_path(cfg)
+    cfg.ensure_dirs()
+    cur = set()
+    if p.exists():
+        try:
+            cur = set(json.loads(p.read_text(encoding="utf-8")))
+        except (ValueError, OSError):
+            pass
+    atomic_write(p, json.dumps(sorted(cur | set(names))))
+
+
+def _load_accept(cfg: Config) -> set:
+    try:
+        return set(json.loads(accept_path(cfg).read_text(encoding="utf-8")))
+    except (ValueError, OSError):
+        return set()
+
+
 def publish(cfg: Config, filename: str, lines: list[str], when: dt.datetime, desc: str, dry: bool = False) -> dict:
     """Write a list file atomically. Keeps the old file if the new one shrinks too much."""
     path = cfg.public_dir / filename
@@ -246,7 +273,7 @@ def publish(cfg: Config, filename: str, lines: list[str], when: dt.datetime, des
     new = set(lines)
     info = {"file": filename, "desc": desc, "computed": len(new), "held": False,
             "added": 0, "removed": 0, "added_sample": [], "removed_sample": [], "changed": False}
-    if prev is not None and len(prev) >= cfg.guard_min_entries and len(new) < len(prev) * (1 - cfg.shrink_guard):
+    if prev is not None and len(prev) >= cfg.guard_min_entries and len(new) < len(prev) * (1 - cfg.shrink_guard) and not ({"*", filename} & _ACCEPT):
         info.update(held=True, entries=len(prev), changed=False)
         log.warning("%s: new list has %d instead of %d entries - keeping the old file", filename, len(new), len(prev))
     elif prev is not None and prev == new:
@@ -453,6 +480,8 @@ def run_build(cfg: Config, refresh_geo: bool = True, preview: bool = False) -> d
     refresh_geo = refresh_geo and not preview
     cfg = settingsmod.effective(cfg)          # dashboard overlay (extra feeds, allow/block, weights)
     state = load_state(cfg)
+    global _ACCEPT
+    _ACCEPT = _load_accept(cfg) if not preview else set()
 
     geo_status: dict = {}
     if refresh_geo:
@@ -555,6 +584,12 @@ def run_build(cfg: Config, refresh_geo: bool = True, preview: bool = False) -> d
         return {"preview": True, "files": files, "problems": problems,
                 "quarantined": {k: v for k, v in quarantine.items()}}
 
+    if _ACCEPT:                                                   # one-time approval, used up by this build
+        try:
+            accept_path(cfg).unlink()
+        except OSError:
+            pass
+        _ACCEPT = set()
     write_lookup_db(cfg, domains, ips, geo, allow_domains, allow_nets, seen)
 
     # update trend per feed

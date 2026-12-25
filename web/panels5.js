@@ -260,7 +260,13 @@
     if (!$("rd-map").firstChild) { try { await drawBase(); } catch {} }          // the Overview radar may have loaded the geo data already
     schedule(true);
   }
-  document.addEventListener("ww:tab", (e) => { if (e.detail === "radar") enter(); else schedule(false); if (e.detail !== "overview") closePanel(); });
+  document.addEventListener("ww:tab", (e) => {
+    if (e.detail === "overview" && ovWanted()) {                       // back on the Overview: poll at once and make sure the overlay is on the map
+      schedule(true);
+      setTimeout(() => { const el = $("map"); if (el && el.querySelector("svg") && !$("ov-pulses")) window.WW.radarOverlay(el); }, 300);
+      return;
+    }
+    if (e.detail === "radar") enter(); else schedule(false); if (e.detail !== "overview") closePanel(); });
   document.addEventListener("ww:mapstyle", () => { if (!ovWanted()) { clearTimeout(R.timer); R.timer = null; } });
   if (location.hash === "#radar") enter();
 })();

@@ -580,6 +580,14 @@ def make_handler(app: App):
                 if path == "/api/preview":
                     started = app.start_preview()
                     return self._json(200, {"ok": started, **app.preview})
+                if path == "/api/shrink/accept":
+                    name = str(b.get("file", "*"))
+                    if name != "*" and not re.match(r"^[a-z0-9_.-]{1,60}$", name):
+                        raise settingsmod.SettingsError("Invalid file name")
+                    buildmod.accept_shrink(cfg, [name])
+                    app.audit.log("shrink-accept", user, ip, name)
+                    control.request_rebuild()
+                    return self._json(200, {"ok": True})
                 if path == "/api/quarantine/approve":
                     name = str(b.get("name", ""))
                     if not settingsmod.NAME_RE.match(name):

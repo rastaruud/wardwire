@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.1
+- Own lists: buttons and fields in the card sit level with each other; one wording for your entries: **own** (was "yours" / "mine").
+
 ## 0.20.0
 - **Own-lists editor** (Feeds tab, card "Own lists", admin only). Works on the lists made from `block-<category>.txt` (e.g. socialmedia) as an overlay: the shipped file is never changed. You can add entries (paste many at once; a **Check** shows new, duplicate and unusable lines), switch single entries on or off, delete your own entries, see which entries are shipped and which are yours, reset a list to the shipped version, and **create new lists** (they publish `domains-<name>.txt`). Every change starts a rebuild.
 - Settings export/import includes the overlay. A shipped list can still be replaced by a file in the config folder as before; the overlay applies on top of it.

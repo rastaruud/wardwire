@@ -226,20 +226,20 @@
     <section class="card" id="ol-card" data-admin data-widget="ownlists" data-label="Own lists">
       <div class="row between wrap">
         <div><h2>Own lists</h2><p class="muted small">Lists you maintain yourself (<code>block-&lt;category&gt;.txt</code>). The shipped file is never changed: your additions and switched-off entries are stored separately and survive updates. Each entry blocks the domain and everything below it; <code>.tld</code> blocks a whole top-level domain.</p></div>
-        <div class="inline wrap">
+        <div class="inline wrap olrow">
           <label class="field">List<select id="ol-sel" aria-label="Own list"></select></label>
           <button class="btn ghost" id="ol-new" type="button">New list…</button>
         </div>
       </div>
       <div id="ol-head" class="small muted"></div>
-      <div class="inline wrap">
+      <div class="inline wrap olrow">
         <label class="field grow">Add domains (one per line, or paste a whole list)<textarea id="ol-text" rows="3" spellcheck="false" placeholder="example.com&#10;||tracker.example^&#10;.badtld"></textarea></label>
       </div>
-      <div class="inline wrap"><button class="btn ghost" id="ol-check" type="button">Check</button><button class="btn" id="ol-add" type="button">Add</button>
+      <div class="inline wrap olrow"><button class="btn ghost" id="ol-check" type="button">Check</button><button class="btn" id="ol-add" type="button">Add</button>
         <span class="small" id="ol-res" aria-live="polite"></span></div>
-      <div class="inline wrap">
+      <div class="inline wrap olrow">
         <label class="field grow">Filter<input id="ol-q" type="search" placeholder="search entries" autocomplete="off"></label>
-        <label class="field">Show<select id="ol-show"><option value="">All</option><option value="own">Mine</option><option value="shipped">Shipped</option><option value="off">Switched off</option></select></label>
+        <label class="field">Show<select id="ol-show"><option value="">All</option><option value="own">Own</option><option value="shipped">Shipped</option><option value="off">Switched off</option></select></label>
         <button class="btn ghost" id="ol-reset" type="button" hidden>Reset to shipped</button>
         <button class="btn ghost danger" id="ol-dellist" type="button" hidden>Delete list</button>
       </div>

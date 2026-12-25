@@ -33,14 +33,14 @@
     $("ol-dellist").hidden = !(l && !l.shipped);
     if (!l) { $("ol-head").textContent = "No own list yet. Create one with New list."; $("ol-table").innerHTML = ""; return; }
     const own = l.entries.filter((e) => e.src === "own").length, off = l.entries.filter((e) => !e.on).length;
-    $("ol-head").innerHTML = `Publishes <code>${esc(l.file)}</code> · ${fmt(l.active)} active of ${fmt(l.entries.length)} entries · ${fmt(own)} yours · ${fmt(off)} switched off` +
+    $("ol-head").innerHTML = `Publishes <code>${esc(l.file)}</code> · ${fmt(l.active)} active of ${fmt(l.entries.length)} entries · ${fmt(own)} own · ${fmt(off)} switched off` +
       (l.bad.length ? ` · <span class="warn"><b aria-hidden="true">!</b> ${l.bad.length} unusable line(s) in the file are ignored, e.g. <code>${esc(l.bad[0])}</code></span>` : "") +
       (l.shipped ? "" : " · created here, no file");
     const q = $("ol-q").value.trim().toLowerCase(), f = $("ol-show").value;
     const rows = l.entries.filter((e) => (!q || e.entry.includes(q)) && (!f || (f === "off" ? !e.on : e.src === f)));
     $("ol-table").innerHTML = `<table class="rltable"><thead><tr><th>Entry</th><th>Source</th><th>Active</th><th></th></tr></thead><tbody>` +
       rows.slice(0, 500).map((e) => `<tr class="${e.on ? "" : "off"}"><td><code>${esc(e.entry)}</code>${e.dup ? ' <span class="tag">also in file</span>' : ""}</td>
-        <td><span class="tag">${e.src === "own" ? "yours" : "shipped"}</span></td>
+        <td><span class="tag">${e.src === "own" ? "own" : "shipped"}</span></td>
         <td><label class="alrow"><input type="checkbox" data-ol-on="${esc(e.entry)}" ${e.on ? "checked" : ""} aria-label="Active: ${esc(e.entry)}"></label></td>
         <td class="ol-act">${e.src === "own" ? `<button class="btn ghost tiny danger" data-ol-del="${esc(e.entry)}" type="button">Delete</button>` : ""}</td></tr>`).join("") +
       `</tbody></table>` + (rows.length > 500 ? `<p class="muted small">Showing 500 of ${fmt(rows.length)}; use the filter.</p>` : rows.length ? "" : `<p class="muted small">Nothing matches.</p>`);

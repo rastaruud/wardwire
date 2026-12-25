@@ -521,3 +521,10 @@ dialog#ol-newdlg::backdrop { background: rgba(0,0,0,.5); }
 #ol-newdlg input[type=text] { width: 100%; padding: 6px 8px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
 #ol-newdlg .formbtns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 #ol-newdlg .formbtns .btn { padding: 8px 14px; min-width: 104px; font-weight: 600; text-align: center; }
+
+/* 0.20.1 own lists: controls level with each other */
+#ol-card .olrow { align-items: flex-end; }
+#ol-card .olrow .field { margin-bottom: 0; }
+#ol-card .olrow .btn { align-self: flex-end; margin: 0; }
+#ol-card .olrow > span { align-self: center; }
+#ol-card .olrow input[type=search] { width: 100%; }

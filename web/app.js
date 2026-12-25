@@ -476,12 +476,16 @@
   { const nt = document.getElementById("navtoggle"); if (nt) nt.addEventListener("click", () => setNavMin(!document.body.classList.contains("navmin"), true)); }
   addEventListener("hashchange", showTab);
 
+  // the colour palette has no effect on the radar style, so it is not offered there
+  const syncPalette = () => { const p = $("palette"); if (p && p.closest("label")) p.closest("label").hidden = mapStyle === "radar"; };
+  syncPalette();
   for (const sel of document.querySelectorAll(".mapstyle")) {
     sel.value = mapStyle;
     sel.addEventListener("change", (e) => {
       mapStyle = e.target.value;
       try { localStorage.setItem("ww-mapstyle", mapStyle); } catch {}
       for (const o of document.querySelectorAll(".mapstyle")) o.value = mapStyle;
+      syncPalette();
       if (D) renderAll();
       document.dispatchEvent(new Event("ww:mapstyle"));
     });

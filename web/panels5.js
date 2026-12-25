@@ -91,6 +91,8 @@
     $("rd-home").innerHTML = HOME.map((c) => `<option value="${c}" ${c === cur ? "selected" : ""}>${esc(cname(c))}</option>`).join("");
   }
   $("rd-home").addEventListener("change", (e) => store("ww-home", e.target.value));
+  $("rd-scope").value = fetchStore("ww-radar-scope", "all");
+  $("rd-scope").addEventListener("change", (e) => { store("ww-radar-scope", e.target.value); R.queue.length = 0; });
   $("rd-live").checked = fetchStore("ww-radar-live", "0") === "1";
   R.live = $("rd-live").checked;
   $("rd-trails").value = fetchStore("ww-radar-trails", "1");
@@ -126,6 +128,7 @@
     const svg = $("rd-pulses") || $("ov-pulses"); if (!svg) return;
     const home = R.cent[$("rd-home").value] || [480, 240];
     const blocked = ev.s === "b";
+    if ($("rd-scope").value === "home" && !blocked && ev.cc !== $("rd-home").value) return;   // "Home country only": hide the other origins
     const at = blocked ? home : (R.cent[ev.cc] || null);
     if (!at) return;
     const first = !blocked && ev.cc && !R.seenCc.has(ev.cc);

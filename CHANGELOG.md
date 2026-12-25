@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.1
+- **One control size everywhere:** buttons, dropdowns and text fields are all 36 px high (small buttons 32, table buttons 28); primary and ghost buttons now have the same border, so Add and Check are exactly equal.
+- **All dropdown arrows** have clear space to the right edge.
+- **Map style Radar (live)** no longer offers "Map colours" (it has no effect there).
+- **Radar page:** new "Show" dropdown: all origins or home country only.
+
 ## 0.21.0
 - **Edit layout on every page** (Overview, Pi-hole, Radar, Feeds, Lists, Rules, Logs; tablet and desktop). The button at the top right of each page switches to edit mode: drag a widget by its ⠿ handle (or use ◀ ▶), resize it (⅓ ½ ⅔ full width), hide it with ✕, add hidden widgets back from "Add widget", or reset the page. Cards that used to sit side by side are now separate widgets.
 - **The layout belongs to your account** and is stored on the server (`state/prefs.json`, new endpoint `/api/prefs`), so it follows you to other browsers. Every user, also read-only ones, has their own. Settings has "Reset all pages".

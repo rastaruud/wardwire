@@ -228,7 +228,7 @@ Feeds tab, **Edit** on any row: URL, type, category, weight, enabled. Built-in f
 
 ## Own block lists (domains-socialmedia.txt)
 
-A file `block-<category>.txt` creates the list `domains-<category>.txt`. The bundled `config/block-socialmedia.txt` gives `domains-socialmedia.txt`. To change it, copy it into the mounted config folder (`/config`, see the stack file) and edit it there; the file in the config folder replaces the bundled one.
+A file `block-<category>.txt` creates the list `domains-<category>.txt`. The bundled `config/block-socialmedia.txt` gives `domains-socialmedia.txt`. You can change it without touching the file: Feeds tab, card **Own lists** (overlay with add, switch off, reset, new lists). To replace the file itself, copy it into the mounted config folder (`/config`, see the stack file) and edit it there; the file in the config folder replaces the bundled one.
 One entry per line, every entry includes its subdomains (`facebook.com` blocks `m.facebook.com` too). `.tracker` blocks a whole top-level domain; common ones (`.com`, `.ch`, ...) are refused on purpose.
 Pi-hole regex filters cannot be subscribed to as a list. Where a regex named a pattern (`adobe\.[a-z]{2,24}`), the file lists the common cases; add the regex itself once under *Domains > Regex filter* for the exact behaviour.
 Manual entries from Settings → *Always block* work the same way: each one is written as `||domain^` to `domains-custom.txt` and includes its subdomains. The list only takes effect once it is subscribed in Pi-hole (add `<base-URL>/lists/domains-custom.txt` and assign it to a group). The Lookup shows a subdomain of such an entry as blocked and names the covering wildcard.

@@ -180,20 +180,16 @@ def score_ips(cfg: Config, results: list[FeedResult], allow_nets: list) -> tuple
 def local_block_results(cfg: Config) -> list[FeedResult]:
     """Own block lists: block-<category>.txt in the config folder (else the bundled one) -> category <category>.
     Every entry includes its subdomains; `.tld` blocks a whole top-level domain."""
-    found: dict[str, Path] = {}
-    for d in (cfg.defaults_dir, cfg.config_dir):          # the config folder wins over the bundled file
-        if d and Path(d).is_dir():
-            for p in sorted(Path(d).glob("block-*.txt")):
-                found[p.stem[len("block-"):]] = p
+    from . import ownlists
+    found = ownlists.shipped_files(cfg)
+    own = settingsmod.load(cfg).get("own") or {}
     out = []
-    for cat, p in sorted(found.items()):
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", cat):
-            continue
-        entries, wild, bad = parse_local(p.read_text(encoding="utf-8", errors="replace"))
+    for cat in sorted(set(found) | {c for c, o in own.items() if o.get("created")}):
+        entries, bad = ownlists.effective_entries(cfg, cat, found.get(cat), own)
         if bad:
-            log.warning("%s: %d unusable lines ignored (first: %s)", p.name, len(bad), bad[0][:60])
-        out.append(FeedResult(Feed(f"local-{cat}", "-", "domain", cat, weight=1), entries=entries, wild=wild,
-                              detail=f"{len(bad)} unusable lines ignored" if bad else "own list"))
+            log.warning("block-%s.txt: %d unusable lines ignored (first: %s)", cat, len(bad), bad[0][:60])
+        out.append(FeedResult(Feed(f"local-{cat}", "-", "domain", cat, weight=1), entries=entries, wild=set(entries),
+                              detail=f"{len(bad)} unusable lines ignored" if bad else ("own list, edited" if cat in own and (own[cat].get("add") or own[cat].get("off")) else "own list")))
     return out
 
 

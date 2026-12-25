@@ -10,7 +10,8 @@ Layout:
   "hidden":  ["<name>"],                                        # YAML feeds removed from view
   "allow":   ["example.com", "203.0.113.0/24"],                 # extra allowlist
   "block":   ["bad.example"],                                   # extra blocked domains (category "custom")
-  "min_score": {"security": 2}
+  "min_score": {"security": 2},
+  "own":     {"<category>": {"created", "add": [{"entry","on"}], "off": ["entry"]}}   # 0.20.0 own-list overlay
 }
 """
 from __future__ import annotations
@@ -44,7 +45,7 @@ def path(cfg: Config) -> Path:
 
 
 def empty() -> dict:
-    return {"feeds": {}, "custom": [], "hidden": [], "allow": [], "block": [], "min_score": {}}
+    return {"feeds": {}, "custom": [], "hidden": [], "allow": [], "block": [], "min_score": {}, "own": {}}
 
 
 def load(cfg: Config) -> dict:
@@ -232,6 +233,28 @@ def export_json(cfg: Config) -> dict:
     return {"wardwire_settings": 1, **load(cfg)}
 
 
+def _clean_own(raw) -> dict:
+    out: dict = {}
+    if not isinstance(raw, dict):
+        return out
+    from .parse import parse_local
+    for cat, ov in list(raw.items())[:40]:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", str(cat)) or not isinstance(ov, dict):
+            continue
+        add = []
+        for a in (ov.get("add") or [])[:MAX_ITEMS]:
+            e, _w, bad = parse_local(str(a.get("entry", "") if isinstance(a, dict) else a))
+            if len(e) == 1 and not bad:
+                add.append({"entry": next(iter(e)), "on": bool(a.get("on", True)) if isinstance(a, dict) else True})
+        off = []
+        for x in (ov.get("off") or [])[:MAX_ITEMS]:
+            e, _w, bad = parse_local(str(x))
+            if len(e) == 1 and not bad:
+                off.append(next(iter(e)))
+        out[str(cat)] = {"created": bool(ov.get("created")), "add": add, "off": off}
+    return out
+
+
 def import_json(cfg: Config, raw: dict) -> dict:
     if not isinstance(raw, dict) or raw.get("wardwire_settings") != 1:
         raise SettingsError("Not a wardwire settings export")
@@ -255,6 +278,7 @@ def import_json(cfg: Config, raw: dict) -> dict:
                     o.update({"url": check_url(ov.get("url", base.url)), "kind": kind,
                               "category": _kind_cat(kind, ov.get("category", base.category))})
                 s["feeds"][name] = o
+        s["own"] = _clean_own(raw.get("own"))
         s["allow"] = clean_allow(raw.get("allow"))
         s["block"] = clean_block(raw.get("block"))
         for cat, v in (raw.get("min_score") or {}).items():

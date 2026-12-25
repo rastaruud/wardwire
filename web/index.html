@@ -223,6 +223,29 @@
         <div id="overlap" class="scroll"></div>
       </section>
     </div>
+    <section class="card" id="ol-card" data-admin data-widget="ownlists" data-label="Own lists">
+      <div class="row between wrap">
+        <div><h2>Own lists</h2><p class="muted small">Lists you maintain yourself (<code>block-&lt;category&gt;.txt</code>). The shipped file is never changed: your additions and switched-off entries are stored separately and survive updates. Each entry blocks the domain and everything below it; <code>.tld</code> blocks a whole top-level domain.</p></div>
+        <div class="inline wrap">
+          <label class="field">List<select id="ol-sel" aria-label="Own list"></select></label>
+          <button class="btn ghost" id="ol-new" type="button">New list…</button>
+        </div>
+      </div>
+      <div id="ol-head" class="small muted"></div>
+      <div class="inline wrap">
+        <label class="field grow">Add domains (one per line, or paste a whole list)<textarea id="ol-text" rows="3" spellcheck="false" placeholder="example.com&#10;||tracker.example^&#10;.badtld"></textarea></label>
+      </div>
+      <div class="inline wrap"><button class="btn ghost" id="ol-check" type="button">Check</button><button class="btn" id="ol-add" type="button">Add</button>
+        <span class="small" id="ol-res" aria-live="polite"></span></div>
+      <div class="inline wrap">
+        <label class="field grow">Filter<input id="ol-q" type="search" placeholder="search entries" autocomplete="off"></label>
+        <label class="field">Show<select id="ol-show"><option value="">All</option><option value="own">Mine</option><option value="shipped">Shipped</option><option value="off">Switched off</option></select></label>
+        <button class="btn ghost" id="ol-reset" type="button" hidden>Reset to shipped</button>
+        <button class="btn ghost danger" id="ol-dellist" type="button" hidden>Delete list</button>
+      </div>
+      <div class="scroll" id="ol-table"></div>
+      <p class="muted small">Changes apply with the next build; a rebuild starts after every change.</p>
+    </section>
   </div>
 
   <!-- ============================== Lists -->
@@ -461,6 +484,15 @@
       </div>
     </form>
   </dialog>
+  <dialog id="ol-newdlg" aria-labelledby="ol-nt">
+    <form method="dialog" id="ol-nform" autocomplete="off">
+      <h2 id="ol-nt">New own list</h2>
+      <p class="muted small">Letters, digits and dashes. It publishes <code>domains-&lt;name&gt;.txt</code>.</p>
+      <label class="field">Name<input id="ol-nname" type="text" maxlength="31" placeholder="kids"></label>
+      <p class="crit small" id="ol-nerr" aria-live="polite"></p>
+      <div class="formbtns"><button class="btn ghost" id="ol-ncancel" type="button">Cancel</button><button class="btn" type="submit">Create</button></div>
+    </form>
+  </dialog>
   <dialog id="rl-ask" aria-labelledby="ask-title">
     <form method="dialog">
       <h2 id="ask-title"></h2>
@@ -508,5 +540,6 @@
 <script src="/static/panels3.js"></script>
 <script src="/static/panels4.js"></script>
 <script src="/static/panels5.js"></script>
+<script src="/static/panels6.js"></script>
 </body>
 </html>

@@ -23,7 +23,7 @@ import hmac
 import os
 import time
 
-from . import alerts as alertsmod, audit as auditmod, build as buildmod, connections, sync as syncmod, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, rules as rulesmod, settings as settingsmod
+from . import ownlists as ownlistsmod, alerts as alertsmod, audit as auditmod, build as buildmod, connections, sync as syncmod, control, dnsprobe, feedtest, notify as notifymod, pihole as piholemod, rules as rulesmod, settings as settingsmod
 from .auth import SESSION_TTL, Auth, AuthError
 from .config import Config
 from .lookup import Lookup
@@ -351,7 +351,7 @@ def make_handler(app: App):
         def _api_get(self, path: str, url) -> bool:
             s = self._session()
             q = parse_qs(url.query)
-            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export", "/api/unifi", "/api/backup", "/api/rules", "/api/radar")
+            admin_only = ("/api/audit", "/api/logs", "/api/alerts", "/api/connections", "/api/users", "/api/settings/export", "/api/unifi", "/api/backup", "/api/rules", "/api/radar", "/api/own")
             if path in admin_only and s.get("role") != "admin":
                 self._json(403, {"error": "Admin role required"})
                 return True
@@ -383,6 +383,9 @@ def make_handler(app: App):
                 gnames = sorted({g["name"] for v in app.pihole.groups().values() for g in v.get("groups", [])}) or ["Default"]
                 self._json(200, {"enabled": True, "nodes": view, "state": rulesmod.load_state(cfg.state_dir), "groups": gnames,
                                  "merged": app.pihole.rules_merged(force=bool(q.get("refresh")))})
+                return True
+            if path == "/api/own":
+                self._json(200, ownlistsmod.view(cfg))
                 return True
             if path == "/api/rules/count":
                 pl = rulesmod.plan((q.get("type") or ["deny"])[0], (q.get("mode") or ["domain"])[0], (q.get("value") or [""])[0])
@@ -573,6 +576,16 @@ def make_handler(app: App):
                     return self._json(409, {"error": "These settings are managed by the primary instance (SYNC_FROM)."})
                 if path == "/api/rules":
                     return self._rules_op(b, user, ip)
+                if path == "/api/own":
+                    if syncmod.is_replica():
+                        return self._json(409, {"error": "These settings are managed by the primary instance (SYNC_FROM)."})
+                    op = str(b.get("op", ""))
+                    res = ownlistsmod.update(cfg, op, b)
+                    if not b.get("check_only"):
+                        app.audit.log("own-list", user, ip, f"{op} {b.get('category')} {str(b.get('entry') or '')[:80]}")
+                        if b.get("rebuild"):
+                            control.request_rebuild()
+                    return self._json(200, {"ok": True, **res})
                 if path == "/api/pihole/groups":
                     res = app.pihole.set_groups(str(b.get("kind", "")), str(b.get("node", "all")), str(b.get("key", "")), [str(x) for x in b.get("groups", [])])
                     app.audit.log("pihole-groups", user, ip, f"{b.get('kind')} {b.get('key')} -> {b.get('groups')} on {b.get('node')}", ok=all(v == "ok" for v in res.values()))

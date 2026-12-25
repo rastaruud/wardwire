@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.0
+- **Own-lists editor** (Feeds tab, card "Own lists", admin only). Works on the lists made from `block-<category>.txt` (e.g. socialmedia) as an overlay: the shipped file is never changed. You can add entries (paste many at once; a **Check** shows new, duplicate and unusable lines), switch single entries on or off, delete your own entries, see which entries are shipped and which are yours, reset a list to the shipped version, and **create new lists** (they publish `domains-<name>.txt`). Every change starts a rebuild.
+- Settings export/import includes the overlay. A shipped list can still be replaced by a file in the config folder as before; the overlay applies on top of it.
+
 ## 0.19.4
 - **Shrink guard can be approved.** A list that becomes much smaller than the published one (less than half) is held back; until now this could only be solved by hand, so an intended change (e.g. a feed moved out of a category) kept the old list forever. In the changes list on the Overview a held list now has **Accept the smaller list**; the next build publishes it (one time only).
 - Editing, adding, removing or resetting a feed (URL, type, category, enabled) approves one shrink automatically, because you asked for that change. A feed that itself shrinks suspiciously is still rejected.

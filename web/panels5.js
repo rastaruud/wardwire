@@ -133,7 +133,7 @@
     const home = R.cent[homeCc()] || R.cent.CH || [480, 240];
     const blocked = ev.s === "b";
     if (onRadar && R.show.size && !blocked && !R.show.has(ev.cc)) return;   // Radar page only: chosen countries; the Overview map always shows everything
-    const known = !!R.cent[ev.cc], at = blocked ? home : (R.cent[ev.cc] || [40, 452]);   // country not known (yet): grey dot at the lower left corner, nothing is dropped
+    const known = !!R.cent[ev.cc], at = blocked || !known ? home : R.cent[ev.cc];   // country not known (yet): grey flash at home, nothing is dropped
     const first = !blocked && ev.cc && R.cent[ev.cc] && !R.seenCc.has(ev.cc);
     if (first) R.seenCc.add(ev.cc);
     const col = blocked ? "var(--crit)" : !known ? "var(--muted, #888)" : first ? "var(--warn)" : "var(--good)";

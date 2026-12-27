@@ -641,3 +641,6 @@ code.copyurl:hover::after { content: attr(data-tip); position: absolute; left: 0
 label.alrow { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
 label.alrow input[type="checkbox"] { flex: none; width: auto; margin: 0; }
 .acc h2 .chev { display: inline-block; margin-left: 8px; }
+
+/* 0.22.3 toasts sit above the unsaved-changes bar */
+body:has(#dirtybar:not([hidden])) #toasts { bottom: 86px; }

@@ -194,6 +194,10 @@ def settings_flow(browser, app, state):
     page.click("#al-save")
     time.sleep(1.2)
     check("alerts: a refused value stays marked, with a red toast", not hidden() and "Not saved" in page.text_content("#toasts"), page.text_content("#toasts"))
+    red = page.locator(".toast.crit").last
+    check("refused save: the toast gives the reason", "1 to 60" in red.text_content(), red.text_content())
+    t, d = red.bounding_box(), page.locator("#dirtybar").bounding_box()
+    check("toast does not cover the unsaved bar", t["y"] + t["height"] <= d["y"] + 1, (t, d))
     page.click("#dirtybar [data-db=discard]")
     # a connection tile
     page.click('[data-conn-open="0"]')
@@ -218,6 +222,8 @@ def features(browser, app, state):
         check("radar: pulses on the Radar page", True)
     except Exception:
         check("radar: pulses on the Radar page", False, "no pulse drawn")
+    stray = page.evaluate("() => [...document.querySelectorAll('#rd-pulses circle')].filter(c => +c.getAttribute('cx') < 80 && +c.getAttribute('cy') > 400).length")
+    check("radar: no dot in the lower left corner", stray == 0, stray)
     page.click("#rd-scope .md-btn")
     page.fill("#rd-scope .md-search input", "germ")
     check("radar: country search filters", page.locator("#rd-scope .md-list .md-row").count() == 1, page.locator("#rd-scope .md-list .md-row").count())

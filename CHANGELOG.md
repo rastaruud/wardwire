@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.3
+- Radar: the grey dot in the lower left corner is gone. Requests whose country is not known flash grey at home (no line).
+- A refused save says why (for example "Not a domain: test123") instead of "HTTP 400".
+- Times in the save toasts read CET/CEST; toasts no longer overlap the unsaved-changes bar.
+
 ## 0.22.2
 - Fix: unsaved changes in Settings were never detected (0.22.0/0.22.1). Now: "Unsaved" chip, bar with Save / Discard, leave warning.
 - Fix: saving one box (or muting alerts) no longer overwrites what you typed elsewhere in the same section.

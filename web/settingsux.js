@@ -9,7 +9,7 @@
   const host = document.createElement("div");
   host.id = "toasts"; host.setAttribute("aria-live", "polite"); host.setAttribute("role", "status");
   document.body.appendChild(host);
-  const clock = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+  const clock = () => new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
   function toast(text, kind) {
     const t = document.createElement("div");
     t.className = "toast " + (kind || "ok");
@@ -37,7 +37,11 @@
         const lab = LABEL[path];
         if (lab) {
           if (r.ok) toast(`Saved: ${lab}`);
-          else if (r.status !== 401) toast(`Not saved: ${lab} (HTTP ${r.status})`, "crit");
+          else if (r.status !== 401) {
+            let why = `HTTP ${r.status}`;
+            try { why = (await r.clone().json()).error || why; } catch {}
+            toast(`Not saved: ${why}`, "crit");
+          }
         }
       } catch {}
     }

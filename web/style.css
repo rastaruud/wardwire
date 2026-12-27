@@ -629,3 +629,10 @@ code.copyurl:hover::after { content: attr(data-tip); position: absolute; left: 0
   .panel[data-panel="settings"] > .subtabs button[aria-current="page"] { background: var(--accent); }
   .panel[data-panel="settings"] > .subpanel { grid-column: 2; }
 }
+
+/* 0.22.1 settings menu clearly separated; unsaved as a chip */
+.wl-dirty h2::after, .wl-dirty legend::after { content: "Unsaved"; margin-left: 10px; padding: 1px 8px; border-radius: 999px; background: var(--warn); color: #1b1b1b; font-size: 11.5px; font-weight: 600; vertical-align: middle; }
+@media (min-width: 901px) {
+  .panel[data-panel="settings"] > .subtabs { align-self: start; align-items: stretch; padding: 12px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+  .panel[data-panel="settings"] > .subtabs::before { content: "Settings"; padding: 2px 12px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink2); }
+}

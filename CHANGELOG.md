@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.22.1
+- Settings: the section menu is a framed box with a "Settings" heading, clearly separated from the content. The unsaved marker is now an "Unsaved" chip.
+
 ## 0.22.0
 - Settings: the section menu is now a column on the left (tablet/desktop); sections renamed Lists and build, Connections, Users and security, Backup and info. Rarely used cards (Minimum score, Dashboard layout) fold away.
 - Save feedback: every saved settings action shows a toast with the time and zone ("Saved: Alert settings · 13:21 CET"); failures show a red toast.

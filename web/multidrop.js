@@ -4,7 +4,7 @@
   // opts: {items: [{v,l}] | () => [...], selected: [v], all: "All origins" (empty selection = all), allowNew: "New tag", empty: "none", onChange(array)}
   function multiDrop(host, opts) {
     let sel = new Set(opts.selected || []);
-    let extra = [];
+    let extra = [], q = "";
     host.classList.add("md");
     host.innerHTML = `<button type="button" class="md-btn" aria-haspopup="true" aria-expanded="false"><span class="md-sum"></span><span class="md-ar" aria-hidden="true"></span></button><div class="md-panel" hidden></div>`;
     const btn = host.querySelector(".md-btn"), panel = host.querySelector(".md-panel"), sum = host.querySelector(".md-sum");
@@ -17,11 +17,13 @@
     const changed = () => { sum.textContent = label(); if (opts.onChange) opts.onChange([...sel]); };
     function draw() {
       const rows = items().map((x) => `<label class="md-row"><input type="checkbox" value="${esc(x.v)}" ${sel.has(x.v) ? "checked" : ""}> ${esc(x.l)}</label>`).join("");
-      panel.innerHTML = (opts.all ? `<label class="md-row md-all"><input type="checkbox" data-all ${sel.size ? "" : "checked"}> ${esc(opts.all)}</label>` : "")
-        + `<div class="md-list">${rows || `<div class="muted small md-row">${esc(opts.noItems || "Nothing yet")}</div>`}</div>`
+      const lc = q.toLowerCase();
+      const rows2 = lc ? items().filter((x) => x.l.toLowerCase().includes(lc)).map((x) => `<label class="md-row"><input type="checkbox" value="${esc(x.v)}" ${sel.has(x.v) ? "checked" : ""}> ${esc(x.l)}</label>`).join("") : rows;
+      panel.innerHTML = (opts.search ? `<div class="md-search"><input type="search" placeholder="Search" aria-label="Search" value="${esc(q)}"></div>` : "") + (opts.all ? `<label class="md-row md-all"><input type="checkbox" data-all ${sel.size ? "" : "checked"}> ${esc(opts.all)}</label>` : "")
+        + `<div class="md-list">${rows2 || `<div class="muted small md-row">${esc(opts.noItems || "Nothing yet")}</div>`}</div>`
         + (opts.allowNew ? `<div class="md-new"><input type="text" maxlength="40" placeholder="${esc(opts.allowNew)}" aria-label="${esc(opts.allowNew)}"><button type="button" class="btn small" data-ok title="Add" aria-label="Add">✓</button><button type="button" class="btn ghost small" data-no title="Discard" aria-label="Discard">✕</button></div>` : "");
     }
-    function open(o) { panel.hidden = !o; btn.setAttribute("aria-expanded", String(o)); if (o) draw(); }
+    function open(o) { panel.hidden = !o; btn.setAttribute("aria-expanded", String(o)); if (o) { q = ""; draw(); const n = panel.querySelector(".md-search input"); if (n) n.focus(); } }
     btn.addEventListener("click", () => open(panel.hidden));
     panel.addEventListener("change", (e) => {
       const i = e.target;
@@ -39,6 +41,11 @@
     panel.addEventListener("click", (e) => {
       if (e.target.closest("[data-ok]")) addNew();
       else if (e.target.closest("[data-no]")) { const t = panel.querySelector(".md-new input"); t.value = ""; }
+    });
+    panel.addEventListener("input", (e) => {
+      if (!e.target.matches(".md-search input")) return;
+      q = e.target.value; const pos = e.target.selectionStart; draw();
+      const n = panel.querySelector(".md-search input"); n.focus(); n.setSelectionRange(pos, pos);
     });
     panel.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".md-new input")) { e.preventDefault(); addNew(); } });
     document.addEventListener("click", (e) => { if (!host.contains(e.target)) open(false); });

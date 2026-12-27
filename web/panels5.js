@@ -91,7 +91,7 @@
   try { SHOW = JSON.parse(fetchStore("ww-radar-countries", "[]")); if (!Array.isArray(SHOW)) SHOW = []; } catch { SHOW = []; }
   R.show = new Set(SHOW);
   const MD = [];
-  const mdOpts = { all: "All origins", selected: SHOW, noItems: "Loading",
+  const mdOpts = { all: "All origins", search: true, selected: SHOW, noItems: "Loading",
     items: () => { const n = (window.WW.names() || { names: {} }).names || {}; return Object.keys(n).filter((c) => c.length === 2).map((c) => ({ v: c, l: n[c] })).sort((a, b) => a.l.localeCompare(b.l)); },
     onChange: (a) => { R.show = new Set(a); store("ww-radar-countries", JSON.stringify(a)); R.queue.length = 0; for (const m of MD) if (m.get().join() !== a.join()) m.set(a); } };
   for (const id of ["rd-scope", "ov-scope"]) MD.push(window.WW.multiDrop($(id), mdOpts));
@@ -128,17 +128,17 @@
   }
 
   function pulse(ev) {
-    const rdp = $("rd-pulses"), onRadar = !!(rdp && rdp.getBoundingClientRect().width > 0);
+    const rdp = $("rd-pulses"), onRadar = !!(rdp && location.hash === "#radar");
     const svg = onRadar ? rdp : $("ov-pulses"); if (!svg) return;
     const home = R.cent[homeCc()] || R.cent.CH || [480, 240];
     const blocked = ev.s === "b";
     if (onRadar && R.show.size && !blocked && !R.show.has(ev.cc)) return;   // Radar page only: chosen countries; the Overview map always shows everything
-    const at = blocked ? home : (R.cent[ev.cc] || [40, 452]);   // country not known (yet): shown at the lower left corner, nothing is dropped
-    const first = !blocked && ev.cc && !R.seenCc.has(ev.cc);
+    const known = !!R.cent[ev.cc], at = blocked ? home : (R.cent[ev.cc] || [40, 452]);   // country not known (yet): grey dot at the lower left corner, nothing is dropped
+    const first = !blocked && ev.cc && R.cent[ev.cc] && !R.seenCc.has(ev.cc);
     if (first) R.seenCc.add(ev.cc);
-    const col = blocked ? "var(--crit)" : first ? "var(--warn)" : "var(--good)";
+    const col = blocked ? "var(--crit)" : !known ? "var(--muted, #888)" : first ? "var(--warn)" : "var(--good)";
     const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    if (!blocked && $("rd-trails").value === "1" && at !== home) {
+    if (!blocked && known && $("rd-trails").value === "1" && at !== home) {
       const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
       l.setAttribute("x1", home[0]); l.setAttribute("y1", home[1]); l.setAttribute("x2", at[0]); l.setAttribute("y2", at[1]);
       l.setAttribute("stroke", col); l.setAttribute("stroke-opacity", ".8"); l.setAttribute("stroke-width", "1.8"); g.appendChild(l);

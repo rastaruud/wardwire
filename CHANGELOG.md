@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.6
+- Fix: the Radar page showed no pulses (0.21.5 wrongly decided the page was hidden).
+- Requests with an unknown country are a grey dot at the lower left corner without a trail line.
+- Show dropdown (Radar): search box for the country list.
+- Resized widgets: maps scale with the widget instead of being cut off.
+
 ## 0.21.5
 - Layout editor: free placement. Drop a widget on the top or bottom edge of another to put it above or below (new row), on the left or right half to put it beside it.
 - Resize grip ◢ at the bottom right of every widget in edit mode: drag for width (1-6 columns) and height (pixels); the content (map, chart, table) fills the widget; double-click resets the height. Phone layout unchanged.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0
+- Settings has a new section "My preferences": theme, start page, density, map style and map colours. They are saved on the server per account, as are the radar choices.
+- Ctrl+K / Cmd+K (also the Search button at the top): go to a page, open a saved view, look up an IP or domain, switch light/dark, rebuild, edit the layout.
+- Saved views: a page with its filters (Rules, Radar, Logs), saved by name from Ctrl+K.
+- The unsaved-changes bar no longer covers the end of the page.
+- Phone layout unchanged (no Search button there).
+
 ## 0.22.3
 - Radar: the grey dot in the lower left corner is gone. Requests whose country is not known flash grey at home (no line).
 - A refused save says why (for example "Not a domain: test123") instead of "HTTP 400".

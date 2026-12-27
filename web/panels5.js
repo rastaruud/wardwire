@@ -95,6 +95,7 @@
     items: () => { const n = (window.WW.names() || { names: {} }).names || {}; return Object.keys(n).filter((c) => c.length === 2).map((c) => ({ v: c, l: n[c] })).sort((a, b) => a.l.localeCompare(b.l)); },
     onChange: (a) => { R.show = new Set(a); store("ww-radar-countries", JSON.stringify(a)); R.queue.length = 0; for (const m of MD) if (m.get().join() !== a.join()) m.set(a); } };
   for (const id of ["rd-scope", "ov-scope"]) MD.push(window.WW.multiDrop($(id), mdOpts));
+  window.WW.setRadarShow = (a) => { for (const m of MD) m.set(a); mdOpts.onChange(a); };
   $("rd-live").checked = fetchStore("ww-radar-live", "0") === "1";
   R.live = $("rd-live").checked;
   $("rd-trails").value = fetchStore("ww-radar-trails", "1");

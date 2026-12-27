@@ -229,6 +229,9 @@ Feeds tab, **Edit** on any row: URL, type, category, weight, enabled. Built-in f
 ## Page layout (0.21.0)
 **Edit layout** on each page: move, resize, hide and add widgets. Stored per user on the server (`state/prefs.json`), not part of the settings export. Phone view unchanged.
 
+## Preferences, Ctrl+K and saved views (0.23.0)
+Settings → **My preferences**: theme, start page, density, map style and colours, stored per account on the server (also the radar choices). **Ctrl+K / Cmd+K** goes to pages, looks up an IP or domain, runs commands and saves or opens views (a page with its filters).
+
 ## Own block lists (domains-socialmedia.txt)
 
 A file `block-<category>.txt` creates the list `domains-<category>.txt`. The bundled `config/block-socialmedia.txt` gives `domains-socialmedia.txt`. You can change it without touching the file: Feeds tab, card **Own lists** (overlay with add, switch off, reset, new lists). To replace the file itself, copy it into the mounted config folder (`/config`, see the stack file) and edit it there; the file in the config folder replaces the bundled one.

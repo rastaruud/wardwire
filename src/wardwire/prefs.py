@@ -56,14 +56,49 @@ def clean_layout(raw) -> dict:
     return out
 
 
+UI_CHOICES = {"theme": ("auto", "light", "dark"), "density": ("comfortable", "compact"), "mapstyle": ("shaded", "radar"),
+              "palette": ("red", "amber", "teal", "blue"), "start": PANELS + ("settings",), "radar_live": ("0", "1"), "radar_trails": ("0", "1")}
+FIELD_RE = re.compile(r"^(rl|rd|lg)-[a-z0-9-]{1,20}$")
+
+
+def clean_ui(raw) -> dict:
+    """Look and start-up choices; unknown keys and values are dropped."""
+    if not isinstance(raw, dict):
+        raise PrefsError("Preferences must be an object")
+    out: dict = {k: raw[k] for k, allowed in UI_CHOICES.items() if isinstance(raw.get(k), str) and raw[k] in allowed}
+    cc = raw.get("radar_countries")
+    if isinstance(cc, list):
+        out["radar_countries"] = [c for c in cc if isinstance(c, str) and re.match(r"^[A-Z]{2}$", c)][:260]
+    return out
+
+
+def clean_views(raw) -> list:
+    """Saved views: [{name, tab, fields: {input id: text or true/false}}]."""
+    if not isinstance(raw, list):
+        raise PrefsError("Views must be a list")
+    out, seen = [], set()
+    for v in raw[:30]:
+        if not isinstance(v, dict) or v.get("tab") not in PANELS + ("settings",):
+            continue
+        name = re.sub(r"[\x00-\x1f<>]", "", str(v.get("name", ""))).strip()[:40]
+        if not name or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        fields = v.get("fields") if isinstance(v.get("fields"), dict) else {}
+        out.append({"name": name, "tab": v["tab"], "fields": {str(k): (x if isinstance(x, bool) else str(x)[:100])
+                                                             for k, x in list(fields.items())[:12] if FIELD_RE.match(str(k))}})
+    return out
+
+
 def get(cfg: Config, user_id: str) -> dict:
     return (_load(cfg).get(str(user_id)) or {})
 
 
 def set_key(cfg: Config, user_id: str, key: str, value) -> dict:
-    if key != "layout":
+    cleaners = {"layout": clean_layout, "ui": clean_ui, "views": clean_views}
+    if key not in cleaners:
         raise PrefsError("Unknown preference")
-    val = clean_layout(value)
+    val = cleaners[key](value)
     if len(json.dumps(val)) > MAX_BYTES:
         raise PrefsError("Too large")
     with _lock:

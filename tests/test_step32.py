@@ -115,3 +115,13 @@ def test_layout_newrow_height_cleaned(env):
     u = prefs.set_key(env.cfg, "u1", "layout", {"overview": {"order": ["a", "b"], "newrow": ["b", "b", "bad id!"], "height": {"a": 300, "b": 5, "c": "x"}, "span": {"a": 1, "b": 5, "c": 7}}})
     o = u["layout"]["overview"]
     assert o["newrow"] == ["b"] and o["height"] == {"a": 300} and o["span"] == {"a": 1, "b": 5}
+
+
+def test_prefs_ui_and_views_cleaned(env):
+    from wardwire import prefs
+    u = prefs.set_key(env.cfg, "u1", "ui", {"theme": "dark", "palette": "pink", "start": "rules", "radar_countries": ["CH", "x<"], "evil": 1})
+    assert u["ui"] == {"theme": "dark", "start": "rules", "radar_countries": ["CH"]}
+    v = prefs.set_key(env.cfg, "u1", "views", [{"name": "A<b>", "tab": "rules", "fields": {"rl-q": "x", "nu-pass": "secret"}}, {"name": "ab", "tab": "rules"}, {"name": "z", "tab": "nope"}])
+    assert v["views"] == [{"name": "Ab", "tab": "rules", "fields": {"rl-q": "x"}}]
+    with pytest.raises(prefs.PrefsError):
+        prefs.set_key(env.cfg, "u1", "views", {})

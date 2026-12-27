@@ -442,6 +442,8 @@
     location.href = "/login";
   });
   for (const k of ["domain", "ip"]) $("ov-" + k).addEventListener("click", () => { overlapKind = k; if (D) renderOverlap(); });
+  window.WW = window.WW || {};
+  addEventListener("ww:redraw", () => { if (D) renderAll(); });
   $("theme").addEventListener("click", () => {
     const next = isDark() ? "light" : "dark";
     document.documentElement.dataset.theme = next;

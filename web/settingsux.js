@@ -22,7 +22,7 @@
   const LABEL = { "/api/settings": "Settings", "/api/settings/import": "Settings import", "/api/connections": "Connection settings", "/api/alerts": "Alert settings",
     "/api/users": "Users", "/api/sessions/revoke": "Session ended", "/api/unifi": "UniFi settings", "/api/unifi/sync": "UniFi groups updated",
     "/api/backup": "Backup settings", "/api/backup/run": "Backup", "/api/sync/settings": "Replica settings", "/api/rebuild": "Rebuild started",
-    "/api/shrink/accept": "Smaller list accepted", "/api/own": "Own list" };
+    "/api/shrink/accept": "Smaller list accepted", "/api/own": "Own list" };   // /api/prefs has its own small message
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const m = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
@@ -53,7 +53,7 @@
   const SCOPE = '[data-panel="settings"] [data-subpanel="general"], [data-panel="settings"] [data-subpanel="connections"]';
   const SAVE = '[data-save-conn], #save-allow, #save-block, #al-save';
   const PATH = (btn) => (btn.matches("[data-save-conn]") ? "/api/connections" : btn.id === "al-save" ? "/api/alerts" : "/api/settings");
-  const FIELDS = 'textarea, select, input:not([type="file"]):not([type="search"]):not([type="button"]):not([data-nodirty]):not([data-ms])';
+  const FIELDS = 'textarea, select:not([data-nodirty]), input:not([type="file"]):not([type="search"]):not([type="button"]):not([data-nodirty]):not([data-ms])';
   const isBox = (el) => el.type === "checkbox" || el.type === "radio";
   const defIndex = (el) => Math.max(0, [...el.options].findIndex((o) => o.defaultSelected));
   const val = (el) => (isBox(el) ? el.checked : el.value);

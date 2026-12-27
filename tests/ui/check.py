@@ -19,7 +19,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
 SHOTS = Path(os.environ.get("SHOTS", "/tmp/ui/shots"))
 TABS = ("overview", "pihole", "radar", "feeds", "lists", "rules", "logs", "settings")
-SUBS = ("general", "connections", "security", "info")
+SUBS = ("general", "connections", "security", "info", "prefs")
 RESULTS: list[tuple[str, bool, str]] = []
 
 
@@ -88,7 +88,7 @@ def pages(browser, app, state):
 
 def slow_scripts(browser, app, state):
     """The data may arrive before a later script runs: delay every script in turn and look at the result."""
-    scripts = ["app", "multidrop", "settingsux", "panels", "panels2", "panels3", "panels4", "panels5", "panels6", "layout"]
+    scripts = ["app", "multidrop", "settingsux", "panels", "panels2", "panels3", "panels4", "panels5", "panels6", "layout", "prefs"]
     want = {
         "overview": "() => document.querySelectorAll('#kpis .kpi').length >= 3",
         "pihole": "() => { const n = [...document.querySelectorAll('#ph-nodes .node')]; return n.length === 2 && n.every(e => e.getBoundingClientRect().width > 400) && !!document.querySelector('#ph-strip, #ph-vip').textContent; }",
@@ -302,6 +302,108 @@ def features(browser, app, state):
     ctx.close()
 
 
+def preferences(browser, app, state):
+    errors: list[str] = []
+    ctx = browser.new_context(viewport={"width": 1500, "height": 950}, storage_state=state)
+    page = ctx.new_page()
+    watch(page, errors)
+    go(page, app, "settings", "prefs")
+    page.select_option("#pf-theme", "dark")
+    page.select_option("#pf-density", "compact")
+    page.select_option("#pf-palette", "teal")
+    page.select_option("#pf-start", "rules")
+    time.sleep(1.5)
+    check("prefs: choosing does not count as unsaved change", page.eval_on_selector("#dirtybar", "e => e.hidden"))
+    # a second, clean browser of the same user gets the same look
+    other = browser.new_context(viewport={"width": 1500, "height": 950}, storage_state={"cookies": state["cookies"], "origins": []})
+    p2 = other.new_page()
+    watch(p2, errors)
+    p2.goto(app.url + "/")
+    time.sleep(3)
+    got = p2.evaluate("() => [document.documentElement.dataset.theme, document.documentElement.dataset.density, document.getElementById('palette').value, location.hash]")
+    check("prefs: follow the account to another browser (theme, density, colours, start page)", got == ["dark", "compact", "teal", "#rules"], got)
+    other.close()
+    # Ctrl+K: go to a page, save a view, open it again, delete it
+    go(page, app, "rules")
+    page.fill("#rl-q", "bad")
+    page.keyboard.press("Control+k")
+    check("Ctrl+K opens the palette", page.locator("#cmdk[open]").count() == 1)
+    page.fill("#cmdk-q", "My bad rules")
+    page.locator("#cmdk-list li", has_text="Save this view").click()
+    time.sleep(1)
+    page.fill("#rl-q", "")
+    page.keyboard.press("Control+k")
+    page.fill("#cmdk-q", "radar")
+    page.keyboard.press("Enter")
+    time.sleep(1)
+    check("Ctrl+K: Enter goes to the page", page.evaluate("location.hash") == "#radar", page.evaluate("location.href"))
+    page.keyboard.press("Meta+k")
+    page.fill("#cmdk-q", "bad rules")
+    page.keyboard.press("Enter")
+    time.sleep(1.5)
+    check("saved view restores page and filter", page.evaluate("location.hash") == "#rules" and page.input_value("#rl-q") == "bad" and page.locator("#rl-table tbody tr").count() == 1,
+          (page.evaluate("location.hash"), page.input_value("#rl-q")))
+    page.keyboard.press("Control+k")
+    page.fill("#cmdk-q", "tracker.example")
+    check("Ctrl+K offers a lookup for a domain", page.locator("#cmdk-list li").first.text_content().startswith("Look up"), page.locator("#cmdk-list li").first.text_content())
+    page.keyboard.press("Escape")
+    check("Escape closes the palette", page.locator("#cmdk[open]").count() == 0)
+    page.evaluate("document.body.classList.add('ro')")
+    page.keyboard.press("Control+k")
+    names = page.locator("#cmdk-list li span:first-child").all_text_contents()
+    check("read-only user is not offered admin pages or rebuild", not {"Radar", "Rules", "Logs", "Rebuild lists now"} & set(names), names)
+    page.keyboard.press("Escape")
+    page.evaluate("document.body.classList.remove('ro')")
+    go(page, app, "settings", "prefs")
+    check("prefs: saved view listed", "My bad rules" in page.text_content("#pf-views"), page.text_content("#pf-views"))
+    page.click("[data-view-del]")
+    time.sleep(1)
+    check("prefs: view deleted", "No saved views" in page.text_content("#pf-views"), page.text_content("#pf-views"))
+    page.keyboard.press("Control+k")
+    page.screenshot(path="/tmp/ui/shots/prefs-palette.png")
+    page.keyboard.press("Escape")
+    go(page, app, "settings", "prefs")
+    page.screenshot(path="/tmp/ui/shots/prefs-page.png")
+    # radar switches survive a fresh browser; the top bar stays in one row
+    go(page, app, "radar")
+    page.check("#rd-live")
+    page.select_option("#rd-trails", "0")
+    time.sleep(1.5)
+    other = browser.new_context(viewport={"width": 1150, "height": 850}, storage_state={"cookies": state["cookies"], "origins": []})
+    p3 = other.new_page()
+    watch(p3, errors)
+    p3.goto(app.url + "/#radar")
+    time.sleep(3)
+    got = p3.evaluate("() => [document.getElementById('rd-live').checked, document.getElementById('rd-trails').value]")
+    check("prefs: radar live and trails follow the account", got == [True, "0"], got)
+    for width in (1600, 1150):
+        p3.set_viewport_size({"width": width, "height": 850})
+        time.sleep(.5)
+        tops = p3.evaluate("() => ['theme', 'cmdk-open', 'account-link'].map(i => document.getElementById(i)).filter(Boolean).map(e => Math.round(e.getBoundingClientRect().top))")
+        check(f"top bar buttons in one row at {width} px", max(tops) - min(tops) <= 3, tops)
+    other.close()
+    go(page, app, "radar")
+    page.uncheck("#rd-live")
+    page.select_option("#rd-trails", "1")
+    time.sleep(1.5)
+    # unsaved bar must not hide the end of the page
+    go(page, app, "settings", "general")
+    page.fill("#set-allow", "x.example")
+    page.evaluate("() => scrollTo(0, document.body.scrollHeight)")
+    time.sleep(.5)
+    foot = page.evaluate("() => [document.querySelector('main').lastElementChild.getBoundingClientRect().bottom, document.querySelector('[data-subpanel=general] > :last-child').getBoundingClientRect().bottom, document.getElementById('dirtybar').getBoundingClientRect().top]")
+    check("unsaved bar leaves the last card reachable", foot[1] <= foot[2], foot)
+    page.screenshot(path="/tmp/ui/shots/prefs-unsavedbar.png")
+    page.click("#dirtybar [data-db=discard]")
+    # back to the defaults, so that later groups start clean
+    go(page, app, "settings", "prefs")
+    for k, v in (("theme", "auto"), ("density", "comfortable"), ("palette", "red"), ("start", "overview")):
+        page.select_option("#pf-" + k, v)
+    time.sleep(1.5)
+    check("preferences: no script errors", not errors, errors[:4])
+    ctx.close()
+
+
 def main():
     SHOTS.mkdir(parents=True, exist_ok=True)
     only = sys.argv[1:]
@@ -313,7 +415,7 @@ def main():
             login(ctx.new_page(), app)
             state = ctx.storage_state()
             ctx.close()
-            for fn in (pages, slow_scripts, settings_flow, features):
+            for fn in (pages, slow_scripts, settings_flow, features, preferences):
                 if only and fn.__name__ not in only:
                     continue
                 try:

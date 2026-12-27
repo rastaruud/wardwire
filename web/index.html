@@ -18,6 +18,7 @@
   <div id="buildinfo" class="muted small"></div>
   <a class="btn ghost" href="/account" id="account-link">Account</a>
   <button id="logout" class="btn ghost" type="button">Sign out</button>
+  <button id="cmdk-open" class="btn ghost" type="button" title="Search and commands (Ctrl+K or ⌘K)"><span class="ck-t">Search </span><kbd>⌘K</kbd></button>
   <button id="theme" class="btn ghost" title="Switch light/dark" aria-label="Switch colour scheme"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.500" fill="none" stroke="currentColor" stroke-width="1.500"/><path d="M8 1.500a6.500 6.500 0 0 1 0 13Z" fill="currentColor"/></svg></button>
 </header>
 <nav class="tabs" id="tabs" aria-label="Sections">
@@ -357,7 +358,27 @@
       <button type="button" data-sub="connections">Connections</button>
       <button type="button" data-sub="security">Users and security</button>
       <button type="button" data-sub="info">Backup and info</button>
+      <button type="button" data-sub="prefs">My preferences</button>
     </nav>
+    <div class="subpanel" data-subpanel="prefs" hidden>
+    <section class="card">
+      <h2>My preferences</h2>
+      <p class="muted small">Saved on the server for your account, so they follow you to every browser. Changes apply at once.</p>
+      <div class="prefgrid">
+        <label class="field">Theme<select id="pf-theme" data-nodirty><option value="auto">Like the device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label class="field">Start page<select id="pf-start" data-nodirty><option value="overview">Overview</option><option value="pihole">Pi-hole</option><option value="radar" data-admin>Radar</option><option value="logs" data-admin>Logs</option><option value="feeds">Feeds</option><option value="lists">Lists</option><option value="rules" data-admin>Rules</option><option value="settings">Settings</option></select></label>
+        <label class="field">Density<select id="pf-density" data-nodirty><option value="comfortable">Comfortable</option><option value="compact">Compact (tablet and desktop)</option></select></label>
+        <label class="field">Map style<select id="pf-mapstyle" data-nodirty><option value="shaded">Shaded</option><option value="radar" data-admin>Radar (live)</option></select></label>
+        <label class="field">Map colours<select id="pf-palette" data-nodirty><option value="red">Red</option><option value="amber">Amber</option><option value="teal">Teal</option><option value="blue">Blue</option></select></label>
+      </div>
+      <p class="small muted" id="pf-msg" aria-live="polite"></p>
+    </section>
+    <section class="card">
+      <h2>Saved views</h2>
+      <p class="muted small">A view is a page with its filters (Rules, Radar, Logs). To save one, open the page, press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd>, type a name and choose “Save this view”.</p>
+      <div id="pf-views"></div>
+    </section>
+    </div>
     <div class="subpanel" data-subpanel="general">
     <section class="card">
       <div class="row between wrap">
@@ -490,6 +511,10 @@
       </div>
     </form>
   </dialog>
+  <dialog id="cmdk" aria-label="Search and commands">
+    <input id="cmdk-q" type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" placeholder="Page, saved view, command, IP or domain" autocomplete="off" spellcheck="false">
+    <ul id="cmdk-list" role="listbox"></ul>
+  </dialog>
   <dialog id="ol-newdlg" aria-labelledby="ol-nt">
     <form method="dialog" id="ol-nform" autocomplete="off">
       <h2 id="ol-nt">New own list</h2>
@@ -550,5 +575,6 @@
 <script src="/static/panels5.js"></script>
 <script src="/static/panels6.js"></script>
 <script src="/static/layout.js"></script>
+<script src="/static/prefs.js"></script>
 </body>
 </html>

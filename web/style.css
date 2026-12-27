@@ -644,3 +644,25 @@ label.alrow input[type="checkbox"] { flex: none; width: auto; margin: 0; }
 
 /* 0.22.3 toasts sit above the unsaved-changes bar */
 body:has(#dirtybar:not([hidden])) #toasts { bottom: 86px; }
+
+/* 0.23.0 preferences and Ctrl+K */
+kbd { font: 11px/1.4 ui-monospace, monospace; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+#cmdk-open { gap: 8px; }
+@media (max-width: 700px) { #cmdk-open { display: none; } }
+#cmdk { width: min(560px, calc(100vw - 32px)); max-height: 70vh; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--ink); margin: 12vh auto auto; }
+#cmdk::backdrop { background: rgba(0,0,0,.45); }
+#cmdk-q { width: 100%; box-sizing: border-box; }
+#cmdk-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 46vh; overflow: auto; }
+#cmdk-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+#cmdk-list li[aria-selected="true"], #cmdk-list li[data-i]:hover { background: var(--surface2); }
+.prefgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 16px; }
+.prefgrid select { width: 100%; }
+.pfview { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+body:has(#dirtybar:not([hidden])) main { padding-bottom: 110px; }
+@media (min-width: 701px) {
+  html[data-density="compact"] .card { padding: 10px 14px; }
+  html[data-density="compact"] .panel { gap: 10px; }
+  html[data-density="compact"] td, html[data-density="compact"] th { padding-top: 3px; padding-bottom: 3px; }
+  html[data-density="compact"] { --ctl-h: 32px; }
+}
+@media (max-width: 1350px) { #cmdk-open .ck-t { display: none; } }

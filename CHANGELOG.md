@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0
+- Settings: the section menu is now a column on the left (tablet/desktop); sections renamed Lists and build, Connections, Users and security, Backup and info. Rarely used cards (Minimum score, Dashboard layout) fold away.
+- Save feedback: every saved settings action shows a toast with the time and zone ("Saved: Alert settings · 13:21 CET"); failures show a red toast.
+- Unsaved changes in Lists and build and Connections: the card is marked "unsaved", a bar at the bottom offers Save and Discard, and leaving the Settings (or closing the tab) asks first.
+
 ## 0.21.6
 - Fix: the Radar page showed no pulses (0.21.5 wrongly decided the page was hidden).
 - Requests with an unknown country are a grey dot at the lower left corner without a trail line.

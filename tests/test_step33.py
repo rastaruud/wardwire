@@ -19,3 +19,10 @@ def test_ui_files():
 def test_no_home_dropdown_and_overview_settings():
     html = (W / "index.html").read_text()
     assert 'id="rd-home"' not in html and 'id="ov-radar-set"' in html and 'id="ov-scope"' in html
+
+
+def test_settings_ux_files():
+    assert "/static/settingsux.js" in (W / "index.html").read_text()
+    js = (W / "settingsux.js").read_text()
+    assert "window.WW.toast" in js and "beforeunload" in js and "dirtybar" in js
+    assert "#dirtybar" in (W / "style.css").read_text()

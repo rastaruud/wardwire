@@ -313,7 +313,7 @@
   let sub = "general"; try { sub = localStorage.getItem(subKey) || "general"; } catch {}
   showSub(sub);
 
-  const ACC = new Set(["Sessions", "Audit log", "Changelog", "Backup", "Second instance (replica)"]);   // only secondary cards fold
+  const ACC = new Set(["Sessions", "Audit log", "Changelog", "Backup", "Second instance (replica)", "Minimum score per category", "Dashboard layout"]);   // only secondary cards fold
   const accKey = "ww-acc";
   const openSet = () => { try { return new Set(JSON.parse(localStorage.getItem(accKey) || "null") || []); } catch { return new Set([]); } };
   function setupAccordions() {

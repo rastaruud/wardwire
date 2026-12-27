@@ -545,10 +545,18 @@ dialog#ol-newdlg::backdrop { background: rgba(0,0,0,.5); }
   .wl-tools button, .wl-handle { min-width: 26px; height: 26px; padding: 0 4px; border: 0; border-radius: 4px; background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
   .wl-tools button:hover, .wl-tools button:focus-visible { background: var(--surface2, rgba(128,128,128,.2)); }
   .wl-handle { cursor: grab; } .wl-drag { opacity: .4; }
-  .wl-before { box-shadow: -6px 0 0 0 var(--accent), 0 -6px 0 0 transparent; } .wl-after { box-shadow: 6px 0 0 0 var(--accent); }
+  .wl-before { box-shadow: -6px 0 0 0 var(--accent); } .wl-after { box-shadow: 6px 0 0 0 var(--accent); }
+  .wl-above { box-shadow: 0 -6px 0 0 var(--accent); } .wl-below { box-shadow: 0 6px 0 0 var(--accent); }
+  .panel.wl > [data-wl].wl-nr, .panel.wl > .wl-diss > [data-wl].wl-nr { grid-column: 1 / span var(--wl-s, 6); }
+  /* fixed height: the card becomes a column and its last block (map, chart, table) fills the space */
+  .panel.wl > [data-wl].wl-h, .panel.wl > .wl-diss > [data-wl].wl-h { height: var(--wl-h); display: flex; flex-direction: column; overflow: hidden; }
+  .wl-h > :last-child { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  .wl-h > :last-child > svg, .wl-h > svg, .wl-h .map > svg { width: 100%; height: 100%; }
+  .wl-grip { position: absolute; right: 2px; bottom: 2px; z-index: 10; background: var(--surface); border: 1px solid var(--axis); border-radius: 4px; width: 26px; height: 26px; text-align: center; cursor: nwse-resize; padding: 0 6px; font-size: 15px; line-height: 26px; user-select: none; touch-action: none; }
 }
 @media (min-width: 701px) and (max-width: 900px) {          /* narrow tablets: widgets stack, the order still applies */
-  .panel.wl > [data-wl], .panel.wl > .wl-diss > [data-wl] { grid-column: 1 / -1; }
+  .panel.wl > [data-wl], .panel.wl > .wl-diss > [data-wl], .panel.wl > [data-wl].wl-nr, .panel.wl > .wl-diss > [data-wl].wl-nr { grid-column: 1 / -1; }
+  .panel.wl > [data-wl].wl-h, .panel.wl > .wl-diss > [data-wl].wl-h { height: auto; display: block; overflow: visible; }
 }
 
 /* 0.21.1 one control size: buttons, dropdowns and text fields are the same height everywhere */

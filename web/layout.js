@@ -73,6 +73,10 @@
       w.el.style.setProperty("--wl-o", String(order.indexOf(w.id)));
       w.el.style.setProperty("--wl-s", String((lay.span && lay.span[w.id]) || w.span));
       w.el.classList.toggle("wc-hidden", hid.has(w.id));
+      w.el.classList.toggle("wl-nr", (lay.newrow || []).includes(w.id));
+      const h = lay.height && lay.height[w.id];
+      if (h) w.el.style.setProperty("--wl-h", h + "px"); else w.el.style.removeProperty("--wl-h");
+      w.el.classList.toggle("wl-h", !!h);
     }
     renderBar(name);
   }
@@ -82,7 +86,7 @@
     clearTimeout(saveT);
     saveT = setTimeout(() => api("/api/prefs", { key: "layout", value: L }).catch(() => {}), 500);
   }
-  function touch(name) { L[name] = L[name] || { order: [], hidden: [], span: {} }; L[name].order = orderOf(name); return L[name]; }
+  function touch(name) { L[name] = L[name] || { order: [], hidden: [], span: {} }; L[name].order = orderOf(name); L[name].newrow = L[name].newrow || []; L[name].height = L[name].height || {}; return L[name]; }
 
   // ---------------------------------------------------------------- edit mode
   function renderBar(name) {
@@ -93,7 +97,7 @@
     }
     const hid = new Set((L[name] && L[name].hidden) || []);
     const hiddenW = p.widgets.filter((w) => hid.has(w.id));
-    bar.innerHTML = `<span class="small"><b>Editing this page.</b> Drag the ⠿ handle, or use ◀ ▶ to move; resize with ⅓ ½ ⅔ 1; ✕ hides a widget.</span>
+    bar.innerHTML = `<span class="small"><b>Editing this page.</b> Drag the ⠿ handle, or use ◀ ▶ to move; drop on the top or bottom edge of another widget to place it above or below, on its left or right side to place it beside; resize with the ◢ grip (wider, taller) or ⅓ ½ ⅔ 1; ✕ hides a widget.</span>
       <label class="small">Add widget <select data-wl-add aria-label="Add a hidden widget"><option value="">${hiddenW.length ? "Choose …" : "none hidden"}</option>${hiddenW.map((w) => `<option value="${esc(w.id)}">${esc(w.label)}</option>`).join("")}</select></label>
       <button class="btn ghost tiny" type="button" data-wl-act="reset">Reset this page</button>
       <button class="btn tiny" type="button" data-wl-act="done">Done</button>`;
@@ -108,6 +112,9 @@
       <button type="button" data-wl-mv="1" title="Move later" aria-label="Move ${esc(w.label)} later">▶</button>` +
       SPANS.map(([n, ch, tip]) => `<button type="button" data-wl-span="${n}" title="${tip}" aria-label="${tip}: ${esc(w.label)}">${ch}</button>`).join("") +
       `<button type="button" data-wl-hide title="Hide this widget" aria-label="Hide ${esc(w.label)}">✕</button>`;
+    const g = document.createElement("div");                  // size grip: drag right/down to make the widget wider/taller
+    g.className = "wl-grip"; g.title = "Drag to resize (double-click: automatic height)"; g.setAttribute("aria-hidden", "true"); g.textContent = "◢";
+    t.grip = g;
     return t;
   }
   function enter(name) {
@@ -116,8 +123,8 @@
     const p = W[name];
     p.el.classList.add("wl-editing");
     for (const w of p.widgets) {
-      w.el.querySelector(":scope > .wl-tools")?.remove();
-      w.el.prepend(tools(w, name));
+      w.el.querySelector(":scope > .wl-tools")?.remove(); w.el.querySelector(":scope > .wl-grip")?.remove();
+      const t = tools(w, name); w.el.prepend(t.grip); w.el.prepend(t);
     }
     apply(name);
   }
@@ -125,7 +132,7 @@
     if (!editing) return;
     const p = W[editing];
     p.el.classList.remove("wl-editing");
-    for (const w of p.widgets) { w.el.querySelector(":scope > .wl-tools")?.remove(); w.el.draggable = false; w.el.classList.remove("wl-drag", "wl-before", "wl-after"); }
+    for (const w of p.widgets) { w.el.querySelector(":scope > .wl-tools")?.remove(); w.el.querySelector(":scope > .wl-grip")?.remove(); w.el.draggable = false; w.el.classList.remove("wl-drag", "wl-before", "wl-after"); }
     const n = editing; editing = null; apply(n);
   }
   function move(name, id, dir) {
@@ -181,34 +188,67 @@
     e.dataTransfer.effectAllowed = "move";
     try { e.dataTransfer.setData("text/plain", w.dataset.widget); } catch {}
   });
-  const clearMarks = () => document.querySelectorAll(".wl-before,.wl-after").forEach((x) => x.classList.remove("wl-before", "wl-after"));
+  const ZONES = ["wl-before", "wl-after", "wl-above", "wl-below"];
+  const clearMarks = () => document.querySelectorAll(ZONES.map((z) => "." + z).join(",")).forEach((x) => x.classList.remove(...ZONES));
   function target(e) {
     const t = e.target.closest && e.target.closest("[data-wl]");
     if (!t || t === drag || !drag || t.closest(".panel") !== drag.closest(".panel")) return null;
-    const r = t.getBoundingClientRect(), pw = t.closest(".panel").getBoundingClientRect().width;
-    const horiz = r.width < pw * 0.9;
-    const before = horiz ? e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2;
-    return { t, before };
+    const r = t.getBoundingClientRect(), fy = (e.clientY - r.top) / r.height;
+    const zone = fy < 0.25 ? "above" : fy > 0.75 ? "below" : (e.clientX < r.left + r.width / 2 ? "before" : "after");
+    return { t, zone };
   }
   document.addEventListener("dragover", (e) => {
     if (!drag) return;
     const d = target(e); clearMarks();
     if (!d) return;
     e.preventDefault();
-    d.t.classList.add(d.before ? "wl-before" : "wl-after");
+    d.t.classList.add("wl-" + d.zone);
   });
   document.addEventListener("drop", (e) => {
     if (!drag) return;
     const d = target(e); clearMarks();
     if (!d) return;
     e.preventDefault();
-    const name = editing, lay = touch(name), id = drag.dataset.widget;
+    const name = editing, lay = touch(name), id = drag.dataset.widget, tid = d.t.dataset.widget;
+    const vis = (x) => W[name].widgets.find((w) => w.id === x && !w.el.classList.contains("wc-hidden") && w.el.offsetParent);
+    // widgets that share the row of the target (same top edge)
+    const top = d.t.getBoundingClientRect().top;
+    const row = lay.order.filter((x) => x !== id && vis(x) && Math.abs(vis(x).el.getBoundingClientRect().top - top) < 8);
     lay.order = lay.order.filter((x) => x !== id);
-    const k = lay.order.indexOf(d.t.dataset.widget);
-    lay.order.splice(d.before ? k : k + 1, 0, id);
+    lay.newrow = lay.newrow.filter((x) => x !== id);
+    let at, nr = false;
+    if (d.zone === "before") at = lay.order.indexOf(tid);
+    else if (d.zone === "after") at = lay.order.indexOf(tid) + 1;
+    else if (d.zone === "above") { at = lay.order.indexOf(row[0] || tid); nr = true; if (!lay.newrow.includes(row[0] || tid)) lay.newrow.push(row[0] || tid); }
+    else { at = lay.order.indexOf(row[row.length - 1] || tid) + 1; nr = true; const nxt = lay.order[at]; if (nxt && !lay.newrow.includes(nxt)) lay.newrow.push(nxt); }
+    lay.order.splice(at, 0, id);
+    if (nr) lay.newrow.push(id);
     apply(name); save();
   });
   document.addEventListener("dragend", () => { if (drag) { drag.draggable = false; drag.classList.remove("wl-drag"); } drag = null; clearMarks(); });
+
+  // ---------------------------------------------------------------- resize grip: width in columns, height in pixels
+  let rs = null;
+  document.addEventListener("pointerdown", (e) => {
+    const g = e.target.closest && e.target.closest(".wl-grip"); if (!g || !editing) return;
+    const el = g.closest("[data-wl]"), pr = el.closest(".panel").getBoundingClientRect();
+    rs = { el, id: el.dataset.widget, left: el.getBoundingClientRect().left, top: el.getBoundingClientRect().top, col: pr.width / 6 };
+    e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch {}
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!rs) return;
+    const lay = touch(editing);
+    lay.span[rs.id] = Math.max(1, Math.min(6, Math.round((e.clientX - rs.left) / rs.col)));
+    lay.height[rs.id] = Math.max(80, Math.min(2400, Math.round(e.clientY - rs.top)));
+    apply(editing);
+    window.dispatchEvent(new Event("resize"));              // charts and maps re-fit
+  });
+  const endResize = () => { if (rs) { rs = null; save(); } };
+  document.addEventListener("pointerup", endResize); document.addEventListener("pointercancel", endResize);
+  document.addEventListener("dblclick", (e) => {
+    const g = e.target.closest && e.target.closest(".wl-grip"); if (!g || !editing) return;
+    const lay = touch(editing); delete lay.height[g.closest("[data-wl]").dataset.widget]; apply(editing); save();
+  });
 
   // ---------------------------------------------------------------- start
   for (const n of PANELS) discover(n);

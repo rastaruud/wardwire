@@ -12,7 +12,7 @@
     const label = () => {
       if (!sel.size) return opts.all || opts.empty || "none";
       const all = items(), names = [...sel].map((v) => (all.find((x) => x.v === v) || { l: v }).l);
-      return names.length <= 2 ? names.join(", ") : names.length + " selected";
+      return names.length === 1 ? names[0] : names.length + " selected";
     };
     const changed = () => { sum.textContent = label(); if (opts.onChange) opts.onChange([...sel]); };
     function draw() {

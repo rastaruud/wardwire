@@ -90,7 +90,7 @@ def test_ui_has_own_lists_card():
 def test_prefs_layout_roundtrip_and_cleaning(env):
     from wardwire import prefs
     cfg = env.cfg
-    raw = {"overview": {"order": ["kpis", "banner", "bad id!", "kpis"], "hidden": ["lookup"], "span": {"kpis": 3, "x": 5, "y": True}},
+    raw = {"overview": {"order": ["kpis", "banner", "bad id!", "kpis"], "hidden": ["lookup"], "span": {"kpis": 3, "x": 9, "y": True}},
            "nope": {"order": ["a"]}}
     u = prefs.set_key(cfg, "u1", "layout", raw)
     assert u["layout"] == {"overview": {"order": ["kpis", "banner"], "hidden": ["lookup"], "span": {"kpis": 3}}}
@@ -108,3 +108,10 @@ def test_layout_ui_files():
     assert '/static/layout.js' in (web / "index.html").read_text(encoding="utf-8")
     js = (web / "layout.js").read_text(encoding="utf-8")
     assert "/api/prefs" in js and "wl-tools" in js and "dragover" in js
+
+
+def test_layout_newrow_height_cleaned(env):
+    from wardwire import prefs
+    u = prefs.set_key(env.cfg, "u1", "layout", {"overview": {"order": ["a", "b"], "newrow": ["b", "b", "bad id!"], "height": {"a": 300, "b": 5, "c": "x"}, "span": {"a": 1, "b": 5, "c": 7}}})
+    o = u["layout"]["overview"]
+    assert o["newrow"] == ["b"] and o["height"] == {"a": 300} and o["span"] == {"a": 1, "b": 5}

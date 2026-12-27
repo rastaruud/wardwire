@@ -133,8 +133,7 @@
     const home = R.cent[homeCc()] || R.cent.CH || [480, 240];
     const blocked = ev.s === "b";
     if (onRadar && R.show.size && !blocked && !R.show.has(ev.cc)) return;   // Radar page only: chosen countries; the Overview map always shows everything
-    const at = blocked ? home : (R.cent[ev.cc] || null);
-    if (!at) return;
+    const at = blocked ? home : (R.cent[ev.cc] || [40, 452]);   // country not known (yet): shown at the lower left corner, nothing is dropped
     const first = !blocked && ev.cc && !R.seenCc.has(ev.cc);
     if (first) R.seenCc.add(ev.cc);
     const col = blocked ? "var(--crit)" : first ? "var(--warn)" : "var(--good)";
@@ -224,7 +223,7 @@
         R.seen.add(e.seq); R.events.push(e);
         if (e.s === "b") R.cb++; else R.ca++;
         R.top[e.domain] = (R.top[e.domain] || 0) + 1;
-        if (!first || R.queue.length < 40) R.queue.push(e);
+        if (!first || R.queue.length < 80) R.queue.push(e);
       }
       R.seq = Math.max(R.seq, j.seq || 0);
       if (R.events.length > 1500) R.events.splice(0, R.events.length - 1500);

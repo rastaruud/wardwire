@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.5
+- Layout editor: free placement. Drop a widget on the top or bottom edge of another to put it above or below (new row), on the left or right half to put it beside it.
+- Resize grip ◢ at the bottom right of every widget in edit mode: drag for width (1-6 columns) and height (pixels); the content (map, chart, table) fills the widget; double-click resets the height. Phone layout unchanged.
+- Multi-select dropdowns show "N selected" as soon as more than one entry is ticked.
+- Live radar: every request is shown. Requests whose country is not known yet appear at the lower left corner instead of being dropped; the first load replays up to 80 requests; the server returns up to 1000 per poll.
+
 ## 0.21.4
 - Radar page: the Home dropdown is gone. Blocked requests flash at the country of the browser language (fallback Switzerland).
 - Overview: while the page is being edited (Edit button) and the map style is Radar (live), a "Radar settings" bar appears above the map with Live, Trails and Show. It shares the settings with the Radar page.

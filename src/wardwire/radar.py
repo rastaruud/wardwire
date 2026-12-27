@@ -201,7 +201,7 @@ class Radar:
             self.errors = errors
             self.truncated = truncated
 
-    def events(self, after: int = 0, limit: int = 300) -> dict:
+    def events(self, after: int = 0, limit: int = 1000) -> dict:
         self.refresh()
         with self.lock:
             evs = [e for e in self.buf if e["seq"] > after]

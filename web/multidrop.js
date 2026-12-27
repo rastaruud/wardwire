@@ -48,7 +48,7 @@
       const n = panel.querySelector(".md-search input"); n.focus(); n.setSelectionRange(pos, pos);
     });
     panel.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".md-new input")) { e.preventDefault(); addNew(); } });
-    document.addEventListener("click", (e) => { if (!host.contains(e.target)) open(false); });
+    document.addEventListener("click", (e) => { if (!e.composedPath().includes(host)) open(false); });   // composedPath: the list is re-drawn by its own buttons
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });
     sum.textContent = label();
     return { get: () => [...sel], set: (a) => { sel = new Set(a); sum.textContent = label(); }, refresh: () => { sum.textContent = label(); } };

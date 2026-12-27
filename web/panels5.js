@@ -261,6 +261,8 @@
   }, 500);
   setInterval(() => { if (wanted()) pump(); }, 400);
 
+  // a map that has just been opened shows the latest requests at once instead of staying empty until the next poll
+  const warm = () => { if (!R.queue.length) R.queue.push(...R.events.slice(-20)); };
   async function enter() {
     homeSetup();
     if (!$("rd-map").firstChild) { try { await drawBase(); } catch {} }          // the Overview radar may have loaded the geo data already
@@ -268,12 +270,12 @@
   }
   document.addEventListener("ww:tab", (e) => {
     if (e.detail === "overview" && ovWanted()) {                       // back on the Overview: poll at once and make sure the overlay is on the map
-      schedule(true);
+      warm(); schedule(true);
       setTimeout(() => { const el = $("map"); if (el && el.querySelector("svg") && !$("ov-pulses")) window.WW.radarOverlay(el); }, 300);
       return;
     }
-    if (e.detail === "radar") enter(); else schedule(false); if (e.detail !== "overview") closePanel(); });
-  document.addEventListener("ww:mapstyle", () => { if (!ovWanted()) { clearTimeout(R.timer); R.timer = null; } });
+    if (e.detail === "radar") { warm(); enter(); } else schedule(false); if (e.detail !== "overview") closePanel(); });
+  document.addEventListener("ww:mapstyle", () => { if (ovWanted()) { warm(); schedule(true); } else if (!wanted()) { clearTimeout(R.timer); R.timer = null; } });   // switched to Radar: poll at once, do not wait for the 60 s timer
   if (location.hash === "#radar") enter();
 })();
 

@@ -344,3 +344,7 @@ wardwire's own data (users and passkeys, dashboard settings, audit log) lives in
 ## ntfy and Telegram
 
 Settings → Connections → Notifications: set `NTFY_URL` (full topic URL, optional `NTFY_TOKEN`) and/or `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`. Untick "Send e-mails" in Alerts to use only these. The container needs outbound access to the ntfy server / `api.telegram.org`. Telegram: create a bot with @BotFather, send it a message, then read your chat ID from `https://api.telegram.org/bot<token>/getUpdates`.
+
+## Browser test (development)
+`pip install playwright` and run `python3 tests/ui/check.py` (uses the installed Chrome; `CHROME=/path` to choose another).
+It starts the real server with two fake Pi-holes on 127.0.0.1 and a tiny made-up country database (tests/ui/country.mmdb).

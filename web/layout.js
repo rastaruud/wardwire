@@ -38,7 +38,7 @@
     };
     for (const el of [...panel.children]) {
       if (el.hidden || el.classList.contains("row") || el.classList.contains("subpanel") || el.classList.contains("wl-bar")) continue;
-      if (el.classList.contains("grid") && el.children.length) {
+      if (el.classList.contains("grid") && !el.id && el.children.length) {   // grids with an id are filled by script
         el.classList.add("wl-diss");
         const kids = [...el.children].filter((c) => !c.hidden);
         const two = el.classList.contains("two"), even = el.classList.contains("even"), three = el.classList.contains("three");

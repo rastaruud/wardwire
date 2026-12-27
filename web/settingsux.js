@@ -25,71 +25,88 @@
     "/api/shrink/accept": "Smaller list accepted", "/api/own": "Own list" };
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
+    const m = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+    let path = "", mine = null;
+    if (m !== "GET") {
+      try { path = new URL(typeof input === "string" ? input : input.url, location.origin).pathname; mine = takePending(path); } catch {}
+    }
     const r = await realFetch(input, init);
-    try {
-      const m = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
-      if (m !== "GET") {
-        const path = new URL(typeof input === "string" ? input : input.url, location.origin).pathname;
+    if (m !== "GET") {
+      try {
+        markSaved(mine, r.ok);
         const lab = LABEL[path];
         if (lab) {
-          if (r.ok) { toast(`Saved: ${lab}`); markSaved(); }
+          if (r.ok) toast(`Saved: ${lab}`);
           else if (r.status !== 401) toast(`Not saved: ${lab} (HTTP ${r.status})`, "crit");
         }
-      }
-    } catch {}
+      } catch {}
+    }
     return r;
   };
 
   // ------------------------------------------------------------ unsaved changes (General and Connections)
+  // A field is "changed" when it differs from what the server sent (defaultValue / defaultChecked / defaultSelected).
   const SCOPE = '[data-panel="settings"] [data-subpanel="general"], [data-panel="settings"] [data-subpanel="connections"]';
   const SAVE = '[data-save-conn], #save-allow, #save-block, #al-save';
-  const field = (el) => el && el.matches && el.matches("textarea, select, input") && !el.matches('[type="file"], [type="search"], [type="button"], [data-nodirty], [data-ms]') && el.closest(SCOPE);
-  const val = (el) => (el.type === "checkbox" || el.type === "radio" ? String(el.checked) : el.value);
+  const PATH = (btn) => (btn.matches("[data-save-conn]") ? "/api/connections" : btn.id === "al-save" ? "/api/alerts" : "/api/settings");
+  const FIELDS = 'textarea, select, input:not([type="file"]):not([type="search"]):not([type="button"]):not([data-nodirty]):not([data-ms])';
+  const isBox = (el) => el.type === "checkbox" || el.type === "radio";
+  const defIndex = (el) => Math.max(0, [...el.options].findIndex((o) => o.defaultSelected));
+  const val = (el) => (isBox(el) ? el.checked : el.value);
+  const changed = (el) => (isBox(el) ? el.checked !== el.defaultChecked : el.tagName === "SELECT" ? el.selectedIndex !== defIndex(el) : el.value !== el.defaultValue);
+  const revert = (el) => { if (isBox(el)) el.checked = el.defaultChecked; else if (el.tagName === "SELECT") el.selectedIndex = defIndex(el); else el.value = el.defaultValue; };
+  const setBase = (el, v) => { if (isBox(el)) el.defaultChecked = v; else if (el.tagName === "SELECT") { for (const o of el.options) o.defaultSelected = o.value === v; } else el.defaultValue = v; };
+  const key = (el) => el.dataset.conn || el.dataset.al || el.id;
   const unit = (el) => el.closest("fieldset") || el.closest("section.card") || el.closest(".card");
-  let lastUnit = null;
-  const snap = (e) => { const el = field(e.target); if (el && el.dataset.orig === undefined) el.dataset.orig = val(el); };
-  document.addEventListener("focusin", snap, true);
-  document.addEventListener("pointerdown", snap, true);
-  document.addEventListener("keydown", snap, true);
+  const fields = (root) => [...(root || document).querySelectorAll(FIELDS)].filter((el) => el.closest(SCOPE) && key(el));
+  const dirtyFields = () => fields().filter(changed);
   const dirtyUnits = () => {
     const out = new Map();
-    for (const el of document.querySelectorAll("[data-orig]")) {
-      if (!el.isConnected || val(el) === el.dataset.orig) continue;
-      const u = unit(el); if (u) out.set(u, (out.get(u) || 0) + 1);
-    }
+    for (const el of dirtyFields()) { const u = unit(el); if (u) out.set(u, (out.get(u) || 0) + 1); }
     return out;
+  };
+  // used by the pages when they load values from the server again, so that typed input is never overwritten
+  window.WW.setServer = (el, v) => { const keep = el.value !== el.defaultValue && el.value !== v; el.defaultValue = v; if (!keep) el.value = v; refresh(); };
+  window.WW.drafts = (root) => {
+    const kept = fields(root).filter(changed).map((el) => [key(el), val(el)]);
+    return () => {
+      for (const [k, v] of kept) { const el = fields(root).find((x) => key(x) === k); if (el) { if (isBox(el)) el.checked = v; else el.value = v; } }
+      refresh();
+    };
   };
   function titleOf(u) { const h = u.querySelector("legend, h2, h3"); return h ? h.textContent.trim().slice(0, 40) : "Settings"; }
   function refresh() {
     const d = dirtyUnits();
     for (const c of document.querySelectorAll(".wl-dirty")) if (!d.has(c)) c.classList.remove("wl-dirty");
     for (const u of d.keys()) u.classList.add("wl-dirty");
-    const bar = $("dirtybar");
-    if (!d.size) { bar.hidden = true; return; }
     const n = [...d.values()].reduce((a, b) => a + b, 0);
-    bar.hidden = false;
-    bar.querySelector(".db-text").textContent = `${n} unsaved change${n === 1 ? "" : "s"} · ${[...d.keys()].map(titleOf).join(", ")}`;
+    bar.hidden = !n || location.hash !== "#settings";
+    if (n) bar.querySelector(".db-text").textContent = `${n} unsaved change${n === 1 ? "" : "s"} · ${[...d.keys()].map(titleOf).join(", ")}`;
   }
   const bar = document.createElement("div");
   bar.id = "dirtybar"; bar.hidden = true; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Unsaved changes");
   bar.innerHTML = `<span class="db-text"></span><span class="db-btns"><button class="btn ghost small" type="button" data-db="discard">Discard</button><button class="btn small" type="button" data-db="save">Save</button></span>`;
   document.body.appendChild(bar);
-  for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { if (field(e.target)) refresh(); });
-  document.addEventListener("click", (e) => { const u = e.target.closest(".card, fieldset"); if (u && e.target.closest(SAVE)) lastUnit = unit(e.target); });
-  function markSaved() {                      // the unit whose Save button was pressed is now the new baseline
-    const u = lastUnit; lastUnit = null;
-    if (u) for (const el of u.querySelectorAll("[data-orig]")) el.dataset.orig = val(el);
-    setTimeout(refresh, 300);                 // forms are re-rendered after a save
+  for (const ev of ["input", "change"]) document.addEventListener(ev, (e) => { if (e.target.matches && e.target.matches(FIELDS) && e.target.closest(SCOPE)) refresh(); });
+  window.addEventListener("hashchange", () => refresh());
+  // remember what was sent with each Save, so that exactly that becomes the new baseline when the server accepts it
+  const pending = [];
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest(SAVE); if (!b || !b.closest(SCOPE)) return;
+    const u = unit(b);
+    const entry = { path: PATH(b), sent: fields(u).map((el) => [el, val(el)]) };
+    pending.push(entry);
+    setTimeout(() => { const i = pending.indexOf(entry); if (i >= 0) pending.splice(i, 1); }, 0);   // the Save handler sends its request right away
+  }, true);
+  const takePending = (path) => { const i = pending.findIndex((p) => p.path === path); return i < 0 ? null : pending.splice(i, 1)[0]; };
+  function markSaved(p, ok) {
+    if (p && ok) for (const [el, v] of p.sent) setBase(el, v);
+    refresh();
   }
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("[data-db]"); if (!b) return;
-    const d = dirtyUnits();
-    if (b.dataset.db === "discard") {
-      for (const el of document.querySelectorAll("[data-orig]")) { if (val(el) === el.dataset.orig) continue; if (el.type === "checkbox" || el.type === "radio") el.checked = el.dataset.orig === "true"; else el.value = el.dataset.orig; }
-      refresh(); toast("Changes discarded");
-    } else {
-      for (const u of d.keys()) { const s = u.querySelector(SAVE); if (s) { lastUnit = u; s.click(); } }
-    }
+    if (b.dataset.db === "discard") { dirtyFields().forEach(revert); refresh(); toast("Changes discarded"); return; }
+    for (const u of dirtyUnits().keys()) { const s = u.querySelector(SAVE); if (s) s.click(); }
   });
 
   // ------------------------------------------------------------ leaving with unsaved changes
@@ -100,8 +117,7 @@
     if (location.hash !== "#settings") return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (await window.WW.ask("Leave without saving?", "There are unsaved changes in Settings.", "Leave")) {
-      for (const el of document.querySelectorAll("[data-orig]")) delete el.dataset.orig;
-      refresh(); location.hash = a.getAttribute("href");
+      dirtyFields().forEach(revert); refresh(); location.hash = a.getAttribute("href");
     }
   }, true);
 })();

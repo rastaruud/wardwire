@@ -229,11 +229,13 @@
   async function loadConnections() {
     let c;
     try { c = await api("/api/connections"); } catch { return; }
+    const restore = window.WW.drafts ? window.WW.drafts($("conn-form")) : () => {};
     $("conn-form").innerHTML = GROUPS.map(([title, test, fields]) => `<fieldset><legend>${esc(title)}</legend><div class="connrow">${fields.map(([k, label, secret]) =>
       `<label class="field"><span class="lbl">${esc(label)}</span><input type="${secret ? "password" : "text"}" data-conn="${k}" autocomplete="off" spellcheck="false" value="${secret ? "" : esc(c[k].value || "")}" placeholder="${esc(ph(k, secret, c))}">
         <span class="src">${esc(c[k].source === "dashboard" ? "set here" : c[k].source === "environment" ? "from Portainer" : "not set")}${secret && c[k].set ? ` · <a href="#" data-clear="${k}">clear</a>` : ""}</span></label>`).join("")}</div>
       ${test === "unifi" ? `<div class="small muted" data-unifistat aria-live="polite">Loading status …</div>` : ""}${test === "backup" ? `<div class="small muted" data-backupstat aria-live="polite">Loading status …</div>` : ""}
       <div class="inline"><button class="btn small" data-save-conn="${esc(title)}" type="button">Save</button>${test ? `<button class="btn ghost small" data-test="${test}" type="button">Test</button>` : ""}${test === "unifi" ? `<button class="btn ghost small" data-unifi="preview" type="button">Preview</button><button class="btn small" data-unifi="sync" type="button">Update groups now</button>` : ""}${test === "backup" ? `<button class="btn small" data-backup="run" type="button">Back up now</button><button class="btn ghost small" data-backup="verify" type="button">Check newest backup</button>` : ""}<button class="btn ghost small connclose" type="button">Close</button><span class="small muted" data-connmsg="${esc(title)}" aria-live="polite"></span></div></fieldset>`).join("");
+    restore();
     let nodes = [];
     try { nodes = (await api("/api/pihole")).nodes || []; } catch {}
     const norm = (u) => String(u || "").replace(/\/+$/, "");

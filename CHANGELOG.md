@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.22.2
+- Fix: unsaved changes in Settings were never detected (0.22.0/0.22.1). Now: "Unsaved" chip, bar with Save / Discard, leave warning.
+- Fix: saving one box (or muting alerts) no longer overwrites what you typed elsewhere in the same section.
+- Fix: the Settings menu started below the content; short sections were pushed down the page.
+- Fix: the Pi-hole page sometimes showed very narrow, overlapping node cards (the layout editor split them if the data arrived first).
+- Fix: adding a new tag with the check mark closed the dropdown.
+- Fix: switching the Overview to Radar (live) could stay empty for up to a minute; recent requests are now replayed at once.
+- Fix: phone, alert checkboxes beside their text; fold arrows next to their heading.
+- New: browser test of the whole dashboard (tests/ui/check.py): real server, two fake Pi-holes, four screen widths, delayed scripts.
+
 ## 0.22.1
 - Settings: the section menu is a framed box with a "Settings" heading, clearly separated from the content. The unsaved marker is now an "Unsaved" chip.
 

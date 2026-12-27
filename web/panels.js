@@ -116,8 +116,8 @@
   // ------------------------------------------------------------------ settings
   async function loadSettings() {
     SET = await api("/api/settings");
-    $("set-allow").value = SET.allow.join("\n");
-    $("set-block").value = SET.block.join("\n");
+    (window.WW.setServer || ((el, v) => { el.defaultValue = v; el.value = v; }))($("set-allow"), SET.allow.join("\n"));
+    (window.WW.setServer || ((el, v) => { el.defaultValue = v; el.value = v; }))($("set-block"), SET.block.join("\n"));
     $("ff-cats").innerHTML = SET.categories.map((c) => `<option value="${esc(c)}">`).join("");
     $("minscores").innerHTML = SET.categories.concat(["ips"]).map((c) =>
       `<div class="inline"><label for="ms-${esc(c)}" style="width:130px;flex:none">${esc(window.WW.catLabel(c))}</label>

@@ -620,14 +620,14 @@ code.copyurl:hover::after { content: attr(data-tip); position: absolute; left: 0
 .wl-dirty { box-shadow: inset 3px 0 0 var(--warn); }
 .wl-dirty h2::after, .wl-dirty legend::after { content: " ● unsaved"; color: var(--warn); font-size: 12px; font-weight: 400; }
 @media (min-width: 901px) {
-  .panel[data-panel="settings"] { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 4px 24px; align-items: start; }
+  .panel[data-panel="settings"] { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 4px 24px; align-items: start; align-content: start; }
   .panel[data-panel="settings"][hidden] { display: none; }
   .panel[data-panel="settings"] > #replica-banner { grid-column: 1 / -1; }
-  .panel[data-panel="settings"] > .subtabs { grid-column: 1; grid-row: 2 / span 20; position: sticky; top: 12px; flex-direction: column; flex-wrap: nowrap; gap: 4px; margin: 0; }
+  .panel[data-panel="settings"] > .subtabs { grid-column: 1; grid-row: 2; position: sticky; top: 12px; flex-direction: column; flex-wrap: nowrap; gap: 4px; margin: 0; }
   .panel[data-panel="settings"] > .subtabs button { text-align: left; border-color: transparent; background: none; padding: 9px 12px; }
   .panel[data-panel="settings"] > .subtabs button:hover { background: var(--surface2); }
   .panel[data-panel="settings"] > .subtabs button[aria-current="page"] { background: var(--accent); }
-  .panel[data-panel="settings"] > .subpanel { grid-column: 2; }
+  .panel[data-panel="settings"] > .subpanel { grid-column: 2; grid-row: 2; }
 }
 
 /* 0.22.1 settings menu clearly separated; unsaved as a chip */
@@ -636,3 +636,8 @@ code.copyurl:hover::after { content: attr(data-tip); position: absolute; left: 0
   .panel[data-panel="settings"] > .subtabs { align-self: start; align-items: stretch; padding: 12px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 0 rgba(0,0,0,.08); }
   .panel[data-panel="settings"] > .subtabs::before { content: "Settings"; padding: 2px 12px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink2); }
 }
+
+/* 0.22.2 */
+label.alrow { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+label.alrow input[type="checkbox"] { flex: none; width: auto; margin: 0; }
+.acc h2 .chev { display: inline-block; margin-left: 8px; }

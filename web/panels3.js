@@ -251,12 +251,14 @@
     $("al-unmute").hidden = !AL.muted;
     $("al-sub").textContent = AL.muted ? `Muted until ${new Date(s.mute_until * 1000).toLocaleString()} (local time). Nothing is sent meanwhile.` : "Choose which problems are reported and how often. Pi-hole checks run every 5 minutes.";
     const cb = (k, label) => `<label class="alrow"><input type="checkbox" data-al="${k}" ${s[k] ? "checked" : ""}> ${esc(label)}</label>`;
+    const restore = window.WW.drafts ? window.WW.drafts($("al-form")) : () => {};
     $("al-form").innerHTML = `<h3>Report these problems</h3><div class="alcols">${Object.entries(AL.categories).map(([k, l]) => cb(k, l)).join("")}</div>
       <h3>How</h3><div class="alcols">${Object.entries(AL.channels).map(([k, l]) => cb(k, l)).join("")}</div>
       ${AL.mail_configured ? "" : `<p class="warn small"><b aria-hidden="true">!</b> No mail server set up (Connections, Mail alerts), so no mails are sent.</p>`}
       <h3>Limits</h3><div class="connrow">${NUMS.map(([k, l, h]) => `<label class="field">${esc(l)}<input type="number" min="0" data-al="${k}" value="${s[k]}"><span class="src">${esc(h)}</span></label>`).join("")}</div>
       <p class="small muted">${AL.active.length ? `Open problems being reported: ${AL.active.map(esc).join("; ")}` : "No open Pi-hole problems."}${AL.last_mail ? ` Last problem mail: ${esc(ago(new Date(AL.last_mail * 1000).toISOString()))}.` : ""}</p>
       <div class="inline"><button class="btn" id="al-save" type="button">Save alerts</button><span class="small muted" id="al-msg" aria-live="polite"></span></div>`;
+    restore();
   }
   $("alerts-card").addEventListener("click", async (e) => {
     const m = e.target.closest("[data-mute]"), sv = e.target.closest("#al-save");
@@ -328,7 +330,7 @@
       const chev = document.createElement("span"); chev.className = "chev"; chev.setAttribute("aria-hidden", "true"); chev.textContent = "›";
       head.classList.add("acchead"); head.setAttribute("role", "button"); head.tabIndex = 0;
       head.setAttribute("aria-expanded", String(!card.classList.contains("closed")));
-      head.appendChild(chev);
+      h.appendChild(chev);
       const toggle = (ev) => {
         if (ev.target.closest("button:not(.acchead), a, input, select")) return;
         const closed = card.classList.toggle("closed");

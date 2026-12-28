@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.23.1
+- The chosen start page now opens directly; the Overview no longer shows for a moment first.
+
 ## 0.23.0
 - Settings has a new section "My preferences": theme, start page, density, map style and map colours. They are saved on the server per account, as are the radar choices.
 - Ctrl+K / Cmd+K (also the Search button at the top): go to a page, open a saved view, look up an IP or domain, switch light/dark, rebuild, edit the layout.

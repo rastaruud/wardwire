@@ -322,6 +322,20 @@ def preferences(browser, app, state):
     time.sleep(3)
     got = p2.evaluate("() => [document.documentElement.dataset.theme, document.documentElement.dataset.density, document.getElementById('palette').value, location.hash]")
     check("prefs: follow the account to another browser (theme, density, colours, start page)", got == ["dark", "compact", "teal", "#rules"], got)
+    # a new browser must show the start page at once, never the overview first
+    fresh = browser.new_context(viewport={"width": 1500, "height": 950}, storage_state={"cookies": state["cookies"], "origins": []})
+    fresh.add_init_script("""window.__tabs = []; new MutationObserver(() => { const t = document.body && document.body.dataset.tab;
+        if (t && window.__tabs.at(-1) !== t) window.__tabs.push(t); }).observe(document, {subtree: true, childList: true, attributes: true});""")
+    p4 = fresh.new_page()
+    watch(p4, errors)
+    p4.goto(app.url + "/")
+    time.sleep(3)
+    seen = p4.evaluate("window.__tabs")
+    check("prefs: start page opens without showing the overview first", seen == ["rules"], seen)
+    p4.goto(app.url + "/#radar")
+    time.sleep(1)
+    check("prefs: an address with a page wins over the start page", p4.evaluate("document.body.dataset.tab") == "radar")
+    fresh.close()
     other.close()
     # Ctrl+K: go to a page, save a view, open it again, delete it
     go(page, app, "rules")

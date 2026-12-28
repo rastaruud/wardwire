@@ -492,8 +492,16 @@ def make_handler(app: App):
                     return self._static(web / "account.html")
                 return self._redirect("/login")
             if s and s["state"] == "full":
-                return self._static(web / "index.html")
+                return self._index(web / "index.html", s["user_id"])
             return self._redirect("/account" if s and s["state"] == "enroll" else "/login")
+
+        def _index(self, p: Path, user_id) -> None:
+            """The dashboard, with the user's start page written in so it is chosen before anything is drawn."""
+            start = (prefsmod.get(cfg, user_id).get("ui") or {}).get("start")
+            if start not in prefsmod.UI_CHOICES["start"] or not p.is_file():
+                return self._static(p)
+            body = p.read_bytes().replace(b'<html lang="en">', f'<html lang="en" data-start="{start}">'.encode(), 1)
+            self._send(200, body, "text/html; charset=utf-8", {"Cache-Control": "no-store"})
 
         def _auth_status(self):
             s = self._session()

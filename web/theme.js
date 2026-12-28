@@ -4,6 +4,12 @@
 (() => {
   const root = document.documentElement;
   try { const t = localStorage.getItem("ww-theme"); if (t === "dark" || t === "light") root.dataset.theme = t; } catch {}
+  // 0.23.1: open on the start page straight away (the server writes data-start; this browser's copy is the fallback)
+  try {
+    const start = root.dataset.start || localStorage.getItem("ww-start");
+    if (root.dataset.start) localStorage.setItem("ww-start", start);
+    if (start && /^[a-z]+$/.test(start) && start !== "overview" && location.pathname === "/" && !location.hash) history.replaceState(null, "", "#" + start);
+  } catch {}
   const isDark = () => (root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
   document.addEventListener("DOMContentLoaded", () => {
     const b = document.getElementById("theme");

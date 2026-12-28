@@ -158,10 +158,7 @@
   if (!/Mac|iPhone|iPad/.test(navigator.platform)) $("cmdk-open").querySelector("kbd").textContent = "Ctrl K";
 
   // ------------------------------------------------------------ start
-  const hadHash = !!location.hash;
   density(get("ww-density", "comfortable"));
-  if (!hadHash && get("ww-start", "overview") !== "overview") location.hash = "#" + get("ww-start", "overview");
-  const startHash = location.hash;
   fill(); drawViews();
   (async () => {
     let p;
@@ -169,9 +166,7 @@
     VIEWS = p.views || [];
     drawViews();
     ready = true;
-    if (p.ui && !changedHere) {
-      applyUi(p.ui);
-      if (!hadHash && location.hash === startHash && p.ui.start && p.ui.start !== tab()) location.hash = "#" + p.ui.start;
-    } else save();                                       // first time: keep what this browser already had
+    if (p.ui && !changedHere) applyUi(p.ui);
+    else save();                                       // first time: keep what this browser already had
   })();
 })();
